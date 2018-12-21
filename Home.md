@@ -21,9 +21,53 @@ PostgreSQL9.5新增加了一个wal_compression参数，设为on可以对FPI进�
 
 本文主要探讨AntDB4.0在批量INSERT/UPDATE场景下，上述两个参数在WAL日志压缩和SQL执行性能之间的测试情况整理。
 
+## 环境介绍
+
 ## 批量INSERT对比测试
 
+### 测试方法
+
+通过copy方式向pgbench模型的orders表导入2GB数据量，AntDB每个datanode实例处理1GB的数据量。
+
+`copy orders from '/home/adb40sy/orders.csv' with csv;`
+
+### 测试场景
+
+|no|wal_compression|fillfactor|
+|:---:|:------|:----|
+|1|off|100%|
+|2|on|100%|
+|3|on|90%|
+|4|on|80%|
+
+### 测试结果
 
 ![](https://github.com/greatebee/AntDB/blob/master/pic/wal_compression_1.jpg)
 
-wo shi sm
+### 结果分析
+
+1. INSERT 场景，WAL Size   几乎不受 wal_compression、fillfactor 影响
+2. INSERT 场景，INSERT效率 几乎不受 wal_compression、fillfactor 影响
+
+## 批量UPDATE 对比测试-更新全页
+
+###  测试方法
+
+全量更新pgbench模型的orders表
+
+`update orders set o_orderdate = now();`
+
+### 测试场景
+
+同上
+
+### 测试结果
+
+![](https://github.com/greatebee/AntDB/blob/master/pic/wal_compression_2.jpg)
+
+### 结果分析
+
+1. UPDATE 场景，WAL size   几乎不受fillfactor 影响
+2. UPDATE 场景，WAL size   受wal_compression一定影响，WAL 日志的FPI size 压缩效果明显
+3. UPDATE 场景，UPDATE效率 受wal_compression一定影响，大约降低 5% - 15%
+
