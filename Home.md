@@ -24,7 +24,6 @@ PostgreSQL9.5新增加了一个wal_compression参数，设为on可以对FPI进�
 ## 批量INSERT对比测试
 
 
-![](https://github.com/greatebee/AntDB/blob/master/1.png)
-off 100% 指 wal_compression=off，fillfactor=100. 以此类推。
+![](https://github.com/greatebee/AntDB/blob/master/pic/wal_compression_1.jpg)
 
 wo shi sm
