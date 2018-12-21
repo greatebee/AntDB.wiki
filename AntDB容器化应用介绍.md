@@ -121,3 +121,4 @@ adb/123456
 目前AntDB初步具备上云能力，且数据能持久存储。 但在HA高可用、主从架构方面，还不够完善，仍需继续探索。
 # 参考
 
+[AntDB github链接](https://github.com/ADBSQL)
