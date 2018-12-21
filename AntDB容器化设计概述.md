@@ -200,3 +200,7 @@ initdb  -D /home/adb/data/cd1/cd1 --nodename cd1 -E UTF8 --locale=C -k
 
 adb24 ： 镜像名称
 
+# 总结
+
+# 参考
+[AntDB github链接](https://github.com/ADBSQL)
