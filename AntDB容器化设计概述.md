@@ -203,4 +203,6 @@ adb24 ： 镜像名称
 # 总结
 
 # 参考
+AntDB QQ群号：496464280
+
 [AntDB github链接](https://github.com/ADBSQL)
