@@ -49,6 +49,7 @@ PostgreSQL9.5新增加了一个wal_compression参数，设为on可以对FPI进�
 1. INSERT 场景，WAL Size   几乎不受 wal_compression、fillfactor 影响
 2. INSERT 场景，INSERT效率 几乎不受 wal_compression、fillfactor 影响
 
+
 ## 批量UPDATE 对比测试-更新全页
 
 ###  测试方法
@@ -63,11 +64,36 @@ PostgreSQL9.5新增加了一个wal_compression参数，设为on可以对FPI进�
 
 ### 测试结果
 
-![](https://github.com/greatebee/AntDB/blob/master/pic/wal_compression_2.jpg)
+![](https://github.com/greatebee/AntDB/blob/master/pic/wal_compression_2.png)
 
 ### 结果分析
 
 1. UPDATE 场景，WAL size   几乎不受fillfactor 影响
 2. UPDATE 场景，WAL size   受wal_compression一定影响，WAL 日志的FPI size 压缩效果明显
 3. UPDATE 场景，UPDATE效率 受wal_compression一定影响，大约降低 5% - 15%
+4. 该场景几乎等同于批量INSERT的场景，因此WAL日志数据量比纯INSERT的日志量还要庞大，是其2倍。
+增长量主要由于大量全页更新产生的FPI增长。wal_compression的作用主要就是压缩FPI部分的size
+
+
+
+## 批量UPDATE 对比测试-更新单列
+###  测试方法
+
+全量更新pgbench模型进行压测
+
+`pgbench -c 100 -T 1200 -j 100 -d postgres -p 7432 -r `
+
+### 测试场景
+
+同上
+
+### 测试结果
+
+![](https://github.com/greatebee/AntDB/blob/master/pic/wal_compression_3.png)
+
+### 结果分析
+
+1. UPDATE 场景，WAL size    受wal_compression、fillfactor 较大影响，压缩效果明显
+2. UPDATE 场景，UPDATE效率  受wal_compression一定影响，大约降低 10% - 17%
+3. 该场景主要也是压缩FPI的size，效果显著
 
