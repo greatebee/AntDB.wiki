@@ -3,7 +3,7 @@
 
 AntDB在写频繁的场景中，会产生大量的WAL日志，如果有索引的情况下，WAL日志量会远超实际更新的数据量。 
 
-造成这种情况的原因有2点： 
+造成这种情况的主要原因有2点： 
 * 在checkpoint之后第一次修改页面，需要在WAL中输出整个page，即全页写FPI(full page writes)，默认8KB。
 * 更新记录时如果新记录位置(ctid)发生变更，索引记录也要相应变更。更严重的是索引记录的变更又有可能导致索引页的全页写，进一步加剧了WAL写放大。而pg的更新过程，是将记录标记为无效后，插入一条新记录。当fillfactor=100%的情况下，就会产生FPI。
 
@@ -108,3 +108,10 @@ WAL的优化:
 2. UPDATE 场景，UPDATE效率  受wal_compression一定影响，大约降低 10% - 17%
 3. 该场景主要也是压缩FPI的size，效果显著
 
+## 总结
+
+
+
+
+## 参考
+[wal_compression压缩性能对比测试20181220.xlsx](https://github.com/greatebee/AntDB/blob/master/attach/wal_compression%E5%8E%8B%E7%BC%A9%E6%80%A7%E8%83%BD%E5%AF%B9%E6%AF%94%E6%B5%8B%E8%AF%9520181220.xlsx)
