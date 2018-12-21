@@ -88,6 +88,7 @@ datanode容器主机名支持 以 db/dn/datanode[0-9]+ 为前缀，后缀不限�
 3. 初始化pgxc_node
 
 在任一容器执行下述命令，即可完成全部cd节点的pgxc_node初始化
+
 `docker exec -it cd1 /home/adb/data/shell/init_pgxc_node.sh`
 
 4. 启停节点(启停数据库)
