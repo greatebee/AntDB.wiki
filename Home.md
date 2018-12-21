@@ -1,3 +1,6 @@
+
+***
+
 AntDB在写频繁的场景中，会产生大量的WAL日志，如果有索引的情况下，WAL日志量会远超实际更新的数据量。 
 
 造成这种情况的原因有2点： 
@@ -19,9 +22,19 @@ WAL的优化
 
 PostgreSQL9.5新增加了一个wal_compression参数，设为on可以对FPI进行压缩，削减WAL的大小。
 
-本文主要探讨AntDB4.0在批量INSERT/UPDATE场景下，上述两个参数在WAL日志压缩和SQL执行性能之间的测试情况整理。
+***
+
+本文主要探讨AntDB4.0在批量INSERT/UPDATE场景下，上述两个参数在WAL日志压缩和SQL执行性能之间的测试情况。
 
 ## 环境介绍
+
+|操作系统|centos7.4|
+|:---|:------|
+|AntDB版本|4.0|
+|AntDB架构|2C2D|
+
+
+***
 
 ## 批量INSERT对比测试
 
@@ -50,6 +63,8 @@ PostgreSQL9.5新增加了一个wal_compression参数，设为on可以对FPI进�
 2. INSERT 场景，INSERT效率 几乎不受 wal_compression、fillfactor 影响
 
 
+***
+
 ## 批量UPDATE 对比测试-更新全页
 
 ###  测试方法
@@ -75,6 +90,8 @@ PostgreSQL9.5新增加了一个wal_compression参数，设为on可以对FPI进�
 增长量主要由于大量全页更新产生的FPI增长。wal_compression的作用主要就是压缩FPI部分的size
 
 
+
+***
 
 ## 批量UPDATE 对比测试-更新单列
 ###  测试方法
