@@ -22,6 +22,7 @@ commit，rollback，savepoint
 |rownum	|rownum	|无  |
 |rowid	|rowid	|ctid|
 ## 7. 系统函数
+**原生支持： 原生支持： √；不支持：╳；扩展支持 扩展支持 ：○**
 |函数类型	|函数名称	|ORACLE	|AntDB	|Postgresql|
 |:--------|:----------|:----------|:-------|:-----------|
 |数值函数	|ABS 	|√ 	|√ 	|√ |
