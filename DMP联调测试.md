@@ -29,9 +29,6 @@ alter table BIZ_TEMPLATE_VER alter column  not_affect_parent_biz_status type boo
 |7|dmp_concat_distinct|插件，create extension dmp_concat|
 |8|dmp_concat_dup|插件，create extension dmp_concat|
 |9|rollup(record)|自动|
-|10|rollup(record)|自动|
-|11|rollup(record)|自动|
-|12|rollup(record)|自动|
 
 # 操作符
 |编号|操作符名称|创建方式|
