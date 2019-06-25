@@ -609,7 +609,7 @@ create node ${node_name} with (type=datanode, host='${node_ip}', port=${node_por
 
 **原因说明**
 
-ESCAPE选项只在csv模式生效，而该文件/etldata/data_rep/sql/REPORT_00118.imp并非csv格式。删掉ESCAPE选项即可。
+init all初始化集群时，agtm没有正常初始化，导致各个节点在初始化pgxc_node时，向agtm获取事务号失败，导致pgxc_node该表初始化异常。
 
 ***
 
