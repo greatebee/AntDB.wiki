@@ -84,6 +84,26 @@ yum install perl-ExtUtils-Embed flex bison readline-devel zlib-devel openssl-dev
 
 ***
 
+###  rpm: relocations must begin with a /
+
+**解决方式** 
+
+在使用antdb提供的rpm包安装程序时，
+若不指定安装路径，则默认安装在/opt/app/adb(或/opt/app/antdb)目录。
+但客户一般都要求安装至指定目录，那么可以使用rpm命令提供的relocate选项，
+将默认安装路径调整至指定目录。
+(以/data/sy/adb40sy/adb指定目录为例)
+
+```
+sudo rpm -ivh adb-4.0.9ff827a8-10.el7.centos.x86_64.rpm --relocate=/opt/app/adb=$ADB_HOME
+注：relocate和后面的配置之间，不要有空格。若存在空格，则抛出标题所示的错误信息
+```
+**原因说明**
+
+relocate和value之间不要添加空格。
+
+***
+
 ###  LOG:  invalid value for parameter "max_stack_depth": 16384
 
 **解决方式** 
@@ -364,6 +384,27 @@ add hba all("host all all 10.21.28.0 24 trust");
 无
 
 ***
+
+###  pg_ctl: could not open PID file "/ssd/adb40sy/data/cd/pg_hba.conf/postmaster.pid": Not a directory
+
+**解决方式** 
+
+通过pg_ctl reload重新加载配置文件时，只需要指定 -D ，即数据库的数据目录，勿需指定到具体的配置文件。
+程序会自动重新加载改动后的配置信息。
+以下给出一个示例说明：
+
+```
+--错误的方式
+pg_ctl -D /ssd/adb40sy/data/cd/pg_hba.conf reload
+--正确的方式
+pg_ctl -D /ssd/adb40sy/data/cd/ reload
+```
+**原因说明**
+
+pg_ctl reload -D 指定数据目录路径即可，勿需指定到某个具体的配置文件。
+
+***
+
 
 ## 使用相关
 
