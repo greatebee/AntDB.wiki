@@ -427,6 +427,44 @@ psql -p xxx -d xxx -f xxx.sql -v ON_ERROR_STOP=1
 
 ***
 
+###  ERROR:  pg_basebackup: could not receive data from WAL stream: server closed the connection unexpectedly
+
+pg_log报错信息：terminating walsender process due to replication timeout
+
+**解决方式** 
+
+1. 测试备机ssh至主机能否成功
+
+```
+ssh datanode_master_ip -p ssh_port
+```
+若调通ssh登录后，仍然失败，则进行步骤2的排查
+
+2. 测试备机psql至主机能否成功
+
+```
+psql -p datanode_master_port -h master_ip -d replication
+```
+
+若调通psql登录后，仍然失败，则进行步骤3的排查
+
+3. 测试备机psql至主机能否成功
+
+wal_sender_timeout 由默认的60s调整为0. (0 没有时间限制)
+
+wal_sender_timeout参数说明：
+服务端会中断那些停止活动超过该配置的复制连接。
+这对发送服务器检测一个备机崩溃或网络中断有用。
+设置为0将禁用该超时机制。
+该参数只能在postgresql.conf文件中或在服务器命令行上设置。默认值是 60 秒。
+
+**原因说明**
+
+产生原因较多，请按上述步骤依次排查。
+
+***
+
+
 ###  ERROR:  cannot execute INSERT in a read-only transaction
 
 **解决方式** 
