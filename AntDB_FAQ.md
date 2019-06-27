@@ -458,6 +458,17 @@ wal_sender_timeout参数说明：
 设置为0将禁用该超时机制。
 该参数只能在postgresql.conf文件中或在服务器命令行上设置。默认值是 60 秒。
 
+4. 其他可能相关配置项
+
+```
+--提升wal_keep_segments，由128调整至1024
+wal_keep_segments = 1024
+--打开归档模式
+archive_mode = "on"
+archive_command = "rsync -a %p /data2/antdb/data/arch/dn1/%f"
+
+```
+
 **原因说明**
 
 产生原因较多，请按上述步骤依次排查。
