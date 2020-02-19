@@ -564,6 +564,8 @@ workflow id a4432e24-0b73-4c53-b1c0-628ef8fda336
 # kubectl -n pgouser1 describe pod mycluster-stanza-create-m4fq7
 # pgo status -n pgouser1
 # docker logs f493df861e86
+# docker inspect  f493df861e86
+# pgo show cluster mycluster -n pgouser1
 ```
 
 # 总结
