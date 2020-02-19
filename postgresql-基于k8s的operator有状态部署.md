@@ -61,7 +61,7 @@ $HOME/.bashrc文件可从$PGOROOT/examples/envs.sh文件拷贝追加进去
 |pgbadger|10000|$PGOROOT/conf/postgres-operator/pgo.yaml|
 
 # 安装部署
-## 新建安装目录
+## 新建安装目录，并上传postgres-operator服务端版本
 ```
 export GOPATH=/data/pgo/odev
 mkdir -p $GOPATH/odev/src/github.com/crunchydata $GOPATH/odev/bin $GOPATH/odev/pkg
