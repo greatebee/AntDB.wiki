@@ -139,6 +139,432 @@ drwxr-x---  8 root root   4096 Jan 17 00:12 vendor
 |:-----|:-------|:----|
 |GOPATH|/data/pgo/odev|$PGOROOT/conf/postgres-operator/pgo.yaml|
 
+## 调整配置
+1. $PGOROOT/conf/postgres-operator/pgo.yaml
+
+```
+CCPImageTag:  centos7-11.6-4.2.1
+PrimaryStorage: hostpathstorage
+BackupStorage: hostpathstorage
+ReplicaStorage: hostpathstorage
+BackrestStorage: hostpathstorage
+PGOImageTag:  centos7-4.2.1
+```
+
+其他默认即可
+
+2. vim $PGOROOT/pv/create-pv.sh
+
+```
+for i in {1..10}
+```
+
+默认创建100个pv，测试时调整为10个即可
+
+3. vim $PGOROOT/pv/crunchy-pv.json
+
+```
+"hostPath": {
+        "path": "/data/pgo/odev/pv/"
+    }
+```
+
+并将该目录修改为 777 权限，否则后续pod使用该pv时会报权限不足
+chmod 777 /data/pgo/odev/pv/
+
+## 创建k8s 的namespace
+
+```
+make setupnamespaces
+```
+
+输出打印信息
+
+```
+cd deploy && ./setupnamespaces.sh
+creating pgo namespace to deploy the Operator into...
+namespace pgo created
+
+creating namespaces for the Operator to watch and create PG clusters into...
+namespace pgouser1 creating...
+Error from server (NotFound): namespaces "pgouser1" not found
+error: 'pgo-created-by' already has a value (add-script), and --overwrite is false
+error: 'vendor' already has a value (crunchydata), and --overwrite is false
+error: 'pgo-installation-name' already has a value (devtest), and --overwrite is false
+namespace pgouser2 creating...
+Error from server (NotFound): namespaces "pgouser2" not found
+error: 'pgo-created-by' already has a value (add-script), and --overwrite is false
+error: 'vendor' already has a value (crunchydata), and --overwrite is false
+error: 'pgo-installation-name' already has a value (devtest), and --overwrite is false
+```
+
+确认创建namespace成功。若成功，会创建3个namespace，其中
+pgo 用于operator
+pgouser1/2 用于operator监控在这2个namespace的pod运行状态
+namespace的名称均在 $HOME/.bashrc 中配置
+
+```
+# kubectl get ns |grep pgo
+pgo                    Active   99s
+pgouser1               Active   97s
+pgouser2               Active   49s
+```
+
+## 创建PV，即operator使用到的Storage
+
+```
+$PGOROOT/pv/create-pv.sh
+```
+
+输出的打印信息
+```
+create the test PV and PVC using the HostPath dir
+creating PV crunchy-pv1
+warning: deleting cluster-scoped resources, not scoped to the provided namespace
+Error from server (NotFound): persistentvolumes "crunchy-pv1" not found
+persistentvolume/crunchy-pv1 created
+creating PV crunchy-pv2
+warning: deleting cluster-scoped resources, not scoped to the provided namespace
+Error from server (NotFound): persistentvolumes "crunchy-pv2" not found
+persistentvolume/crunchy-pv2 created
+```
+
+确认pv创建成功
+```
+# kubectl get pv |grep crunchy-pv
+crunchy-pv1                                1Gi        RWX            Retain           Available                                                   2m55s
+crunchy-pv2                               1Gi        RWX            Retain           Available                                                   2m39s
+crunchy-pv3                               1Gi        RWX            Retain           Available                                                   2m12s
+crunchy-pv4                               1Gi        RWX            Retain           Available                                                   2m11s
+crunchy-pv5                               1Gi        RWX            Retain           Available                                                   2m9s
+crunchy-pv6                               1Gi        RWX            Retain           Available                                                   2m7s
+crunchy-pv7                               1Gi        RWX            Retain           Available                                                   2m31s
+crunchy-pv8                               1Gi        RWX            Retain           Available                                                   2m
+crunchy-pv9                               1Gi        RWX            Retain           Available                                                   2m2s
+crunchy-pv10                               1Gi        RWX            Retain           Available                                                   116s
+```
+
+## 配置pgouser
+
+该脚本默认安装一个pgouser，用户账号为 pgoadmin， 用户密码为 examplepassword， 用户角色为 pgoadmin。
+```
+$PGOROOT/deploy/install-bootstrap-creds.sh
+```
+
+并新建 $HOME/.pgouser 文件，将上述用户信息写入该隐藏文件
+
+```
+vim $HOME/.pgouser
+
+pgoadmin:examplepassword
+```
+
+## 配置RBAC (Role Based Access Controls) ，即用户认证
+
+```
+make installrbac
+```
+
+输出的打印信息
+
+```
+cd deploy && ./install-rbac.sh
+clusterrole.rbac.authorization.k8s.io "pgo-cluster-role" deleted
+./install-rbac.sh: line 20: oc: command not found
+secret "pgorole-pgoadmin" deleted
+secret/pgorole-pgoadmin created
+secret "pgouser-pgoadmin" deleted
+secret/pgouser-pgoadmin created
+clusterrole.rbac.authorization.k8s.io/pgo-cluster-role created
+serviceaccount/postgres-operator created
+clusterrolebinding.rbac.authorization.k8s.io/pgo-cluster-role created
+role.rbac.authorization.k8s.io/pgo-role created
+rolebinding.rbac.authorization.k8s.io/pgo-role created
+Generating a 2048 bit RSA private key
+......................................+++
+..........................+++
+writing new private key to '/data/pgo/odev/src/github.com/crunchydata/postgres-operator-4.2.1/conf/postgres-operator/server.key'
+-----
+Generating public/private rsa key pair.
+Your identification has been saved in /data/pgo/odev/src/github.com/crunchydata/postgres-operator-4.2.1/conf/pgo-backrest-repo/ssh_host_rsa_key.
+Your public key has been saved in /data/pgo/odev/src/github.com/crunchydata/postgres-operator-4.2.1/conf/pgo-backrest-repo/ssh_host_rsa_key.pub.
+The key fingerprint is:
+SHA256:xYwtJcKo10N/afIEHfwNq3Vqj4/6fzCeN3mdM41l0xw root@host-10-1-241-159
+The key's randomart image is:
++---[RSA 2048]----+
+|     o. .oo.     |
+|    . o..Bo .    |
+|   . o .o.=o +   |
+|  . . o oo= + oE |
+|   .   .S* o o .o|
+|          o o o.=|
+|           . + B*|
+|            ..=**|
+|          .ooooo=|
++----[SHA256]-----+
+```
+
+## 部署postgresql-operator
+
+上述准备工作准备完毕后，开始部署 postgresql-operator
+
+```
+make deployoperator
+```
+
+输出的打印信息
+
+```
+cd deploy && ./deploy.sh
+secret/pgo-backrest-repo-config created
+secret/pgo.tls created
+configmap/pgo-config created
+deployment.apps/postgres-operator created
+service/postgres-operator created
+```
+
+确认 postgres-operator部署成功
+
+```
+# kubectl get service postgres-operator -n pgo
+NAME                TYPE        CLUSTER-IP      EXTERNAL-IP   PORT(S)                      AGE
+postgres-operator   ClusterIP   10.254.219.88   <none>        8443/TCP,4171/TCP,4150/TCP   34s
+```
+
+若确认部署成功，需在$HOME/.bashrc  文件新增一个环境变量
+
+```
+vim $HOME/.bashrc
+
+export PGO_APISERVER_URL=https://10.254.219.88:8443
+``` 
+
+该变量的ip地址 即 返回的CLUSTER-IP 地址，端口 8443。
+
+## 验证部署是否成功
+
+```
+# kubectl get pod --selector=name=postgres-operator -n pgo
+NAME                                 READY   STATUS    RESTARTS   AGE
+postgres-operator-76c8564bf7-24m6j   4/4     Running   0          4m50s
+```
+
+查看pod的详细信息
+```
+# kubectl -n pgo describe pod postgres-operator-76c8564bf7-24m6j
+Name:           postgres-operator-76c8564bf7-24m6j
+Namespace:      pgo
+Node:           10.1.241.159/10.1.241.159
+Start Time:     Wed, 19 Feb 2020 16:15:11 +0800
+Labels:         name=postgres-operator
+                pod-template-hash=76c8564bf7
+                vendor=crunchydata
+Annotations:    <none>
+Status:         Running
+IP:             172.30.17.6
+Controlled By:  ReplicaSet/postgres-operator-76c8564bf7
+Containers:
+  apiserver:
+    Container ID:   docker://e39eebe1e125399f27390902e2bf55ec220e323e63943d69bf31b84d5a158b07
+    Image:          crunchydata/pgo-apiserver:centos7-4.2.1
+    Image ID:       docker-pullable://crunchydata/pgo-apiserver@sha256:f4452357b017bfcc1d5cd46bc41fb788676fd99f789fdc69df2d2744e6844ad6
+    Port:           8443/TCP
+    Host Port:      0/TCP
+    State:          Running
+      Started:      Wed, 19 Feb 2020 16:15:18 +0800
+    Ready:          True
+    Restart Count:  0
+    Liveness:       http-get https://:8443/healthz delay=15s timeout=1s period=5s #success=1 #failure=3
+    Readiness:      http-get https://:8443/healthz delay=15s timeout=1s period=5s #success=1 #failure=3
+    Environment:
+      CRUNCHY_DEBUG:           true
+      PORT:                    8443
+      PGO_INSTALLATION_NAME:   devtest
+      PGO_OPERATOR_NAMESPACE:  pgo (v1:metadata.namespace)
+      TLS_CA_TRUST:            
+      TLS_NO_VERIFY:           false
+      DISABLE_TLS:             false
+      NOAUTH_ROUTES:           
+      ADD_OS_TRUSTSTORE:       false
+      DISABLE_EVENTING:        false
+      EVENT_ADDR:              localhost:4150
+    Mounts:
+      /var/run/secrets/kubernetes.io/serviceaccount from postgres-operator-token-nwgjq (ro)
+  operator:
+    Container ID:   docker://2ac3dc308451e037249a2814a1bfc59a7f86a6722fa4266833281a68ed483050
+    Image:          crunchydata/postgres-operator:centos7-4.2.1
+    Image ID:       docker-pullable://crunchydata/postgres-operator@sha256:130ae1c27fdbe521de5b13bc97aeb2b7b9357dfb8a6ce53ed9fd838b238f028b
+    Port:           <none>
+    Host Port:      <none>
+    State:          Running
+      Started:      Wed, 19 Feb 2020 16:15:21 +0800
+    Ready:          True
+    Restart Count:  0
+    Readiness:      exec [ls /tmp] delay=4s timeout=1s period=5s #success=1 #failure=3
+    Environment:
+      CRUNCHY_DEBUG:           true
+      NAMESPACE:               pgouser1,pgouser2
+      PGO_INSTALLATION_NAME:   devtest
+      PGO_OPERATOR_NAMESPACE:  pgo (v1:metadata.namespace)
+      MY_POD_NAME:             postgres-operator-76c8564bf7-24m6j (v1:metadata.name)
+      DISABLE_EVENTING:        false
+      EVENT_ADDR:              localhost:4150
+    Mounts:
+      /var/run/secrets/kubernetes.io/serviceaccount from postgres-operator-token-nwgjq (ro)
+  scheduler:
+    Container ID:   docker://01c2503ab028b1c51d024885a523d2583800f9b704114e66d5652400496e1d01
+    Image:          crunchydata/pgo-scheduler:centos7-4.2.1
+    Image ID:       docker-pullable://crunchydata/pgo-scheduler@sha256:30abab23b091e080c88b6d8a81a84bbfd096e4078c524d44f5cea85e5f70d4f1
+    Port:           <none>
+    Host Port:      <none>
+    State:          Running
+      Started:      Wed, 19 Feb 2020 16:15:24 +0800
+    Ready:          True
+    Restart Count:  0
+    Liveness:       exec [bash -c test -n "$(find /tmp/scheduler.hb -newermt '61 sec ago')"] delay=60s timeout=1s period=60s #success=1 #failure=2
+    Environment:
+      CRUNCHY_DEBUG:           true
+      PGO_OPERATOR_NAMESPACE:  pgo (v1:metadata.namespace)
+      PGO_INSTALLATION_NAME:   devtest
+      TIMEOUT:                 3600
+      EVENT_ADDR:              localhost:4150
+    Mounts:
+      /var/run/secrets/kubernetes.io/serviceaccount from postgres-operator-token-nwgjq (ro)
+  event:
+    Container ID:   docker://9fed0866e06013874906e854d6c9226a9bea401ef98add9032add52b982755b5
+    Image:          crunchydata/pgo-event:centos7-4.2.1
+    Image ID:       docker-pullable://crunchydata/pgo-event@sha256:e904b1b2fb6b1434a70e53677dc549404b86a590ceec1eab6bbfc290b806a29c
+    Port:           <none>
+    Host Port:      <none>
+    State:          Running
+      Started:      Wed, 19 Feb 2020 16:15:28 +0800
+    Ready:          True
+    Restart Count:  0
+    Liveness:       http-get http://:4151/ping delay=15s timeout=1s period=5s #success=1 #failure=3
+    Environment:
+      TIMEOUT:  3600
+    Mounts:
+      /var/run/secrets/kubernetes.io/serviceaccount from postgres-operator-token-nwgjq (ro)
+Conditions:
+  Type              Status
+  Initialized       True 
+  Ready             True 
+  ContainersReady   True 
+  PodScheduled      True 
+Volumes:
+  postgres-operator-token-nwgjq:
+    Type:        Secret (a volume populated by a Secret)
+    SecretName:  postgres-operator-token-nwgjq
+    Optional:    false
+QoS Class:       BestEffort
+Node-Selectors:  <none>
+Tolerations:     node.kubernetes.io/not-ready:NoExecute for 300s
+                 node.kubernetes.io/unreachable:NoExecute for 300s
+Events:
+  Type    Reason     Age    From                   Message
+  ----    ------     ----   ----                   -------
+  Normal  Scheduled  5m53s  default-scheduler      Successfully assigned pgo/postgres-operator-76c8564bf7-24m6j to 10.1.241.159
+  Normal  Pulled     5m44s  kubelet, 10.1.241.159  Container image "crunchydata/pgo-apiserver:centos7-4.2.1" already present on machine
+  Normal  Created    5m43s  kubelet, 10.1.241.159  Created container apiserver
+  Normal  Started    5m41s  kubelet, 10.1.241.159  Started container apiserver
+  Normal  Pulled     5m41s  kubelet, 10.1.241.159  Container image "crunchydata/postgres-operator:centos7-4.2.1" already present on machine
+  Normal  Created    5m39s  kubelet, 10.1.241.159  Created container operator
+  Normal  Pulled     5m38s  kubelet, 10.1.241.159  Container image "crunchydata/pgo-scheduler:centos7-4.2.1" already present on machine
+  Normal  Started    5m38s  kubelet, 10.1.241.159  Started container operator
+  Normal  Created    5m36s  kubelet, 10.1.241.159  Created container scheduler
+  Normal  Started    5m35s  kubelet, 10.1.241.159  Started container scheduler
+  Normal  Pulled     5m35s  kubelet, 10.1.241.159  Container image "crunchydata/pgo-event:centos7-4.2.1" already present on machine
+  Normal  Created    5m33s  kubelet, 10.1.241.159  Created container event
+  Normal  Started    5m31s  kubelet, 10.1.241.159  Started container event
+```
+
+查看pod使用到的镜像文件
+```
+# kubectl -n pgo describe pod postgres-operator-76c8564bf7-24m6j|grep Image:
+    Image:          crunchydata/pgo-apiserver:centos7-4.2.1
+    Image:          crunchydata/postgres-operator:centos7-4.2.1
+    Image:          crunchydata/pgo-scheduler:centos7-4.2.1
+    Image:          crunchydata/pgo-event:centos7-4.2.1
+```
+
+# 安装配置pgo客户端
+
+## 安装pgo客户端
+```
+cd $GOPATH/bin
+上传客户端软件至该目录，直接解压即可
+tar -zxvf postgres-operator.4.2.1.tar.gz
+```
+
+解压后目录内容
+```
+# ll
+total 122132
+drwxr-xr-x 5 root root     4096 Jan 17 00:47 conf
+drwxr-xr-x 2 root root     4096 Jan 17 00:47 deploy
+drwxr-xr-x 8 root root     4096 Jan 17 00:47 examples
+-rwxr-xr-x 1 root root  2372066 Jan 17 00:47 expenv
+-rwxr-xr-x 1 root root  2222592 Jan 17 00:47 expenv.exe
+-rwxr-xr-x 1 root root  2366392 Jan 17 00:47 expenv-mac
+-rwxr-x--- 1 root root 15075342 Feb 12 09:55 go
+-rwxr-x--- 1 root root  3548071 Feb 12 09:55 gofmt
+-rwxr-xr-x 1 root root 34510656 Jan 17 00:47 pgo
+-rw-r--r-- 1 root root    53060 Jan 17 00:47 pgo-bash-completion
+-rwxr-xr-x 1 root root 30746624 Jan 17 00:47 pgo.exe
+-rwxr-xr-x 1 root root 34132472 Jan 17 00:47 pgo-mac
+-rw-r--r-- 1 root root 44107304 Feb 17 17:16 postgres-operator.4.2.1.tar.gz
+```
+
+验证pgo客户端安装成功
+
+```
+# pgo version
+pgo client version 4.2.1
+pgo-apiserver version 4.2.1
+```
+
+## 配置pgo客户端
+
+新建pgouser
+
+```
+pgo create pgouser someuser --pgouser-namespaces="pgouser1,pgouser2" --pgouser-password=somepassword --pgouser-roles="pgoadmin"
+```
+
+验证创建pgouser是否成功
+
+```
+# pgo show pgouser someuser -n pgouser1
+
+pgouser : someuser
+roles : [pgoadmin]
+namespaces : [pgouser1,pgouser2]
+```
+
+若创建pgouser成功，则编辑 $HOME/.pgouser 文件，将上述新建的用户 someuser 作为第一行加入
+
+```
+vim $HOME/.bashrc
+
+someuser:somepassword
+```
+
+** 详细参考该链接 https://access.crunchydata.com/documentation/postgres-operator/4.2.1/security/configure-postgres-operator-rbac/ **
+
+## 创建postgresql 应用
+
+```
+# pgo create cluster mycluster  --ccp-image=crunchy-postgres-ha --ccp-image-tag=centos7-11.6-4.2.1 --namespace=pgouser1
+created Pgcluster mycluster
+workflow id a4432e24-0b73-4c53-b1c0-628ef8fda336
+```
+
+```
+# kubectl get pod -n pgouser1
+# kubectl -n pgouser1 describe pod mycluster-stanza-create-m4fq7
+# pgo status -n pgouser1
+# docker logs f493df861e86
+```
 
 # 总结
 目前AntDB初步具备上云能力，且数据能持久存储。 但在HA高可用、主从架构方面，还不够完善，仍需继续探索。
