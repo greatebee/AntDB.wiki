@@ -63,8 +63,11 @@ $HOME/.bashrc文件可从$PGOROOT/examples/envs.sh文件拷贝追加进去
 # 安装部署
 ## 新建安装目录，并上传postgres-operator服务端版本
 ```
+--k8s集群所有主机都需要创建目录
 export GOPATH=/data/pgo/odev
-mkdir -p $GOPATH/odev/src/github.com/crunchydata $GOPATH/odev/bin $GOPATH/odev/pkg
+mkdir -p $GOPATH/odev/src/github.com/crunchydata $GOPATH/odev/bin $GOPATH/odev/pkg $GOPATH/odev/pv
+
+--以下步骤只在某台机器执行即可
 cd $GOPATH/odev/src/github.com/crunchydata
 将下载的 postgres-operator-4.2.1.zip 版本上传至该路径，并解压。
 解压后安装目录结构如下：
@@ -171,6 +174,8 @@ for i in {1..10}
 
 并将该目录修改为 777 权限，否则后续pod使用该pv时会报权限不足
 chmod 777 /data/pgo/odev/pv/
+** 注 若使用hostPath 存储类型，则k8s集群中所有主机都必须创建该目录，且赋予777权限，否则也会报权限不足的错误。 **
+
 
 ## 创建k8s 的namespace
 
