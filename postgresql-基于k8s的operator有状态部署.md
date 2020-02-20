@@ -1,12 +1,10 @@
 # postgresql 基于k8s的operator有状态部署
 ***
-本文主要探讨AntDB基于docker的虚拟化分布式数据库应用。
+本文主要探讨postgresql基于k8s通过operator实现有状态部署的实施方案。
 通过本文实现下述功能：
-* 如何制作AntDB镜像文件
-* AntDB镜像支持sshd自启动功能
-* 自定义容器网络
-* 容器间路由互通的实现
-* AntDB基于docker的虚拟化分布式数据库应用
+* operator 部署
+* postgresql 部署
+* 访问 postgresql 服务
 
 ***
 
@@ -106,7 +104,7 @@ $HOME/.bashrc文件可从$PGOROOT/examples/envs.sh文件拷贝追加进去
 |pgbadger|10000|$PGOROOT/conf/postgres-operator/pgo.yaml|
 
 # 安装部署
-## 新建安装目录，并上传postgres-operator服务端版本
+## 1. 新建安装目录，并上传postgres-operator服务端版本
 ```
 --k8s集群所有主机都需要创建目录
 export GOPATH=/data/pgo/odev
@@ -180,7 +178,7 @@ drwxr-x---  8 root root   4096 Jan 17 00:12 vendor
  
 ```
 
-## 配置环境变量 $HOME/.bashrc
+## 2. 配置环境变量 $HOME/.bashrc
 1. $HOME/.bashrc文件可从$PGOROOT/examples/envs.sh文件拷贝追加进去
 
 (_**注意，是追加到原 $HOME/.bashrc 文件里**_)
@@ -193,7 +191,7 @@ drwxr-x---  8 root root   4096 Jan 17 00:12 vendor
 
 参考官方链接 https://access.crunchydata.com/documentation/postgres-operator/4.2.1/installation/common-env/
 
-## 调整配置
+## 3. 调整配置
 1. $PGOROOT/conf/postgres-operator/pgo.yaml
 
 ```
@@ -230,7 +228,7 @@ chmod 777 /data/pgo/odev/pv/
 ** 注 若使用hostPath 存储类型，则k8s集群中所有主机都必须创建该目录，且赋予777权限，否则也会报权限不足的错误。 **
 
 
-## 创建k8s 的namespace
+## 4. 创建k8s 的namespace
 
 ```
 make setupnamespaces
@@ -271,7 +269,7 @@ pgouser1               Active   97s
 pgouser2               Active   49s
 ```
 
-## 创建PV，即operator使用到的Storage
+## 5. 创建PV，即operator使用到的Storage
 
 ```
 $PGOROOT/pv/create-pv.sh
@@ -305,7 +303,7 @@ crunchy-pv9                               1Gi        RWX            Retain      
 crunchy-pv10                               1Gi        RWX            Retain           Available                                                   116s
 ```
 
-## 配置pgouser
+## 6. 配置pgouser
 
 该脚本默认安装一个pgouser，用户账号为 pgoadmin， 用户密码为 examplepassword， 用户角色为 pgoadmin。
 ```
@@ -320,7 +318,7 @@ vim $HOME/.pgouser
 pgoadmin:examplepassword
 ```
 
-## 配置RBAC (Role Based Access Controls) ，即用户认证
+## 7. 配置RBAC (Role Based Access Controls) ，即用户认证
 
 ```
 make installrbac
@@ -365,7 +363,7 @@ The key's randomart image is:
 +----[SHA256]-----+
 ```
 
-## 部署postgresql-operator
+## 8. 部署postgresql-operator
 
 上述准备工作准备完毕后，开始部署 postgresql-operator
 
@@ -402,7 +400,7 @@ export PGO_APISERVER_URL=https://10.254.219.88:8443
 
 该变量的ip地址 即 返回的CLUSTER-IP 地址，端口 8443。
 
-## 验证部署是否成功
+## 9. 验证部署是否成功
 
 ```
 # kubectl get pod --selector=name=postgres-operator -n pgo
@@ -550,7 +548,7 @@ Events:
 
 # 安装配置pgo客户端
 
-## 安装pgo客户端
+## 1. 安装pgo客户端
 ```
 cd $GOPATH/bin
 上传客户端软件至该目录，直接解压即可
@@ -584,7 +582,7 @@ pgo client version 4.2.1
 pgo-apiserver version 4.2.1
 ```
 
-## 配置pgo客户端
+## 2. 配置pgo客户端
 
 新建pgouser
 
@@ -612,7 +610,7 @@ someuser:somepassword
 
 ** 详细参考该链接 https://access.crunchydata.com/documentation/postgres-operator/4.2.1/security/configure-postgres-operator-rbac/ **
 
-## 创建postgresql 应用
+## 3. 创建postgresql 应用
 
 ```
 # pgo create cluster mycluster  --ccp-image=crunchy-postgres-ha --ccp-image-tag=centos7-11.6-4.2.1 --namespace=pgouser1
@@ -635,7 +633,7 @@ mycluster-9b6b9799b-tqq8p 该pod即postgresql服务，数据库实例由此pod�
 
 其他3个pod为辅助类，提供数据库备份等服务。
 
-## 问题排查过程中，使用到的命令
+## 4. 问题排查过程中，使用到的命令
 ```
 # kubectl get pod -n pgouser1
 # kubectl -n pgouser1 describe pod mycluster-stanza-create-m4fq7
