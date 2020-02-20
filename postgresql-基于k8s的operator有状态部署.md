@@ -181,13 +181,17 @@ drwxr-x---  8 root root   4096 Jan 17 00:12 vendor
 ```
 
 ## 配置环境变量 $HOME/.bashrc
-1. $HOME/.bashrc文件可从$PGOROOT/examples/envs.sh文件拷贝追加进去(_**注意，是追加到原 $HOME/.bashrc 文件里**_)
+1. $HOME/.bashrc文件可从$PGOROOT/examples/envs.sh文件拷贝追加进去
+
+(_**注意，是追加到原 $HOME/.bashrc 文件里**_)
 
 2. envs.sh的环境变量说明
 
 |环境变量|默认值|描述|
 |:-----|:-------|:----|
 |GOPATH|/data/pgo/odev|$PGOROOT/conf/postgres-operator/pgo.yaml|
+
+参考官方链接 https://access.crunchydata.com/documentation/postgres-operator/4.2.1/installation/common-env/
 
 ## 调整配置
 1. $PGOROOT/conf/postgres-operator/pgo.yaml
