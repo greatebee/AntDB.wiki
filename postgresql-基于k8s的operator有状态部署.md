@@ -32,8 +32,51 @@
 and more.
 
 # 需要准备的镜像
-pgo-base 
-and so on.
+**operator相关镜像：**
+
+$PGOROOT/bin/pull-from-gcr.sh，修改下述2个配置后，执行该脚本自动拉取镜像
+1. 修改脚本的仓库地址，将原'us.gcr.io/container-suite'修改为'crunchydata'
+2. 修改镜像的版本号 $PGO_IMAGE_TAG，最新的是 centos7-4.3.0 ，此处我们调整为 centos7-4.2.1
+
+镜像文件较大，需耐心等待 1 小时左右，包括下列镜像
+
+* pgo-event
+* pgo-backrest-repo
+* pgo-backrest-restore
+* pgo-scheduler
+* pgo-sqlrunner
+* postgres-operator
+* pgo-apiserver
+* pgo-rmdata
+* pgo-backrest
+* pgo-load
+* pgo-client
+
+**postgresql相关镜像：**
+
+$PGOROOT/bin/pull-ccp-from-gcr.sh，修改下述2个配置后，执行该脚本自动拉取镜像
+
+1. 修改脚本的仓库地址，将原'us.gcr.io/container-suite'修改为'crunchydata'
+2. 修改镜像的版本号 $CCP_IMAGE_TAG，最新的是 centos7-12.1-4.3.0 ，此处我们调整为 centos7-11.6-4.2.1
+
+镜像文件较大，需耐心等待 1 小时左右，包括下列镜像
+* crunchy-postgres
+* crunchy-backup
+* crunchy-collect
+* crunchy-pgbadger
+* crunchy-pgbouncer
+* crunchy-pgbasebackup-restore
+* crunchy-pgdump
+* crunchy-pgrestore
+
+**另外，需单独手工拉取一个 postgres-ha 的高可用镜像，命令如下：**
+```
+docker pull crunchydata/crunchy-postgres-ha:centos7-11.6-4.2.1
+```
+
+**其他工具类相关镜像：**
+
+执行脚本 $PGOROOT/bin/pre-pull-crunchy-containers.sh
 
 # 端口规划
 ##  容器端口
@@ -44,7 +87,9 @@ and so on.
 |nsqd|4150|$PGOROOT/deploy/deployment.json 和 $PGOROOT/deploy/service.json|
 
 其中:
+
 $PGOROOT指postgres-operator服务端版本解压后的根目录，如/data/pgo/odev/src/github.com/crunchydata/postgres-operator-4.2.1;
+
 $HOME/.bashrc文件可从$PGOROOT/examples/envs.sh文件拷贝追加进去
 
 ## 服务端口
@@ -69,7 +114,9 @@ mkdir -p $GOPATH/odev/src/github.com/crunchydata $GOPATH/odev/bin $GOPATH/odev/p
 
 --以下步骤只在某台机器执行即可
 cd $GOPATH/odev/src/github.com/crunchydata
+
 将下载的 postgres-operator-4.2.1.zip 版本上传至该路径，并解压。
+
 解压后安装目录结构如下：
 
 # pwd
@@ -173,7 +220,9 @@ for i in {1..10}
 ```
 
 并将该目录修改为 777 权限，否则后续pod使用该pv时会报权限不足
+
 chmod 777 /data/pgo/odev/pv/
+
 ** 注 若使用hostPath 存储类型，则k8s集群中所有主机都必须创建该目录，且赋予777权限，否则也会报权限不足的错误。 **
 
 
@@ -204,8 +253,11 @@ error: 'pgo-installation-name' already has a value (devtest), and --overwrite is
 ```
 
 确认创建namespace成功。若成功，会创建3个namespace，其中
+
 pgo 用于operator
+
 pgouser1/2 用于operator监控在这2个namespace的pod运行状态
+
 namespace的名称均在 $HOME/.bashrc 中配置
 
 ```
@@ -564,6 +616,22 @@ created Pgcluster mycluster
 workflow id a4432e24-0b73-4c53-b1c0-628ef8fda336
 ```
 
+验证 postgresql 应用部署是否成功
+```
+# kubectl get pod -n pgouser1
+NAME                                              READY   STATUS      RESTARTS   AGE
+backrest-backup-mycluster-dp2g6                   0/1     Completed   0          36m
+mycluster-9b6b9799b-tqq8p                         1/1     Running     0          36m
+mycluster-backrest-shared-repo-6846ffbc4c-bjvw5   1/1     Running     0          36m
+mycluster-stanza-create-wfc59                     0/1     Completed   0          36m
+```
+一共4个pod，其中
+
+mycluster-9b6b9799b-tqq8p 该pod即postgresql服务，数据库实例由此pod提供；
+
+其他3个pod为辅助类，提供数据库备份等服务。
+
+## 问题排查过程中，使用到的命令
 ```
 # kubectl get pod -n pgouser1
 # kubectl -n pgouser1 describe pod mycluster-stanza-create-m4fq7
@@ -571,6 +639,8 @@ workflow id a4432e24-0b73-4c53-b1c0-628ef8fda336
 # docker logs f493df861e86
 # docker inspect  f493df861e86
 # pgo show cluster mycluster -n pgouser1
+# kubectl --help
+# pgo --help
 ```
 
 # 总结
