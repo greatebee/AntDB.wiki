@@ -645,6 +645,93 @@ mycluster-9b6b9799b-tqq8p 该pod即postgresql服务，数据库实例由此pod�
 # pgo --help
 ```
 
+# 访问postgresql服务
+## 获取postgrsql 的服务信息
+
+```
+# kubectl -n pgouser1 describe pod mycluster-9b6b9799b-tqq8p|grep conn_url
+{"conn_url":"postgres://172.30.17.10:5432/postgres","api_url":"http://172.30.17.10:8009/patroni","state":"running","role":"master","versio...
+```
+从返回的信息，可以获取服务地址为 172.30.17.10:5432/postgres
+
+由于该镜像默认将ip使用md5访问，且数据库的初始用户密码未提供。因此 需要通过docker exec 方式进入容器后，通过localhost方式登录后，修改密码后，方能连接。步骤如下：
+
+1. 该容器的启动脚本为 /opt/cpm/bin/bootstrap-postgres-ha.sh，因此搜索该启动脚本
+```
+# docker ps|grep bootst
+de02a34bc7dd        f76ab5247544                       "/opt/cpm/bin/bootst…"   About an hour ago   Up About an hour                               k8s_database_mycluster-9b6b9799b-tqq8p_pgouser1_ea171fb9-0623-4e76-a6d5-28d2a72eeb9d_0
+```
+
+容器id 为 第一列信息 ：de02a34bc7dd
+
+2. 进入该容器
+```
+# docker exec -it de02a34bc7dd /bin/bash
+```
+
+3. 登录数据库，调整用户密码
+```
+bash-4.2$ psql -p 5432
+psql (11.6)
+Type "help" for help.
+
+postgres=# alter user testuser password 'xxxxxx';
+ALTER ROLE
+
+postgres=# \l+
+                                                                    List of databases
+   Name    |  Owner   | Encoding |   Collate   |    Ctype    |   Access privileges   |  Size   | Tablespace |                Description                 
+-----------+----------+----------+-------------+-------------+-----------------------+---------+------------+--------------------------------------------
+ postgres  | postgres | UTF8     | en_US.utf-8 | en_US.utf-8 |                       | 7709 kB | pg_default | default administrative connection database
+ template0 | postgres | UTF8     | en_US.utf-8 | en_US.utf-8 | =c/postgres          +| 7537 kB | pg_default | unmodifiable empty database
+           |          |          |             |             | postgres=CTc/postgres |         |            | 
+ template1 | postgres | UTF8     | en_US.utf-8 | en_US.utf-8 | =c/postgres          +| 7537 kB | pg_default | default template for new databases
+           |          |          |             |             | postgres=CTc/postgres |         |            | 
+ userdb    | postgres | UTF8     | en_US.utf-8 | en_US.utf-8 | =Tc/postgres         +| 7709 kB | pg_default | 
+           |          |          |             |             | postgres=CTc/postgres+|         |            | 
+           |          |          |             |             | testuser=CTc/postgres |         |            | 
+(4 rows)
+
+postgres=# \du
+                                    List of roles
+  Role name  |                         Attributes                         | Member of 
+-------------+------------------------------------------------------------+-----------
+ crunchyadm  |                                                            | {}
+ postgres    | Superuser, Create role, Create DB, Replication, Bypass RLS | {}
+ primaryuser | Replication                                                | {}
+ testuser    |                                                            | {}
+
+```
+
+4. 修改密码后，可使用 虚拟ip访问了
+退出该容器，使用psql连接虚拟ip访问
+
+```
+# psql -h 172.30.17.10 -p 5432 -d userdb -U testuser
+Password for user testuser: 
+psql (11.5, server 11.6)
+Type "help" for help.
+
+userdb=> 
+```
+
+5. 也可以使用k8s的CLUSTER-IP 访问
+```
+--获取CLUSTER-IP的地址
+# kubectl get service -n pgouser1
+NAME                             TYPE        CLUSTER-IP       EXTERNAL-IP   PORT(S)                                         AGE
+mycluster                        ClusterIP   10.254.230.242   <none>        5432/TCP,10000/TCP,2022/TCP,9187/TCP,8009/TCP   74m
+mycluster-backrest-shared-repo   ClusterIP   10.254.122.152   <none>        2022/TCP                                        74m
+
+--通过CLUSTER-IP访问postgresql服务
+# psql -h 10.254.230.242 -p 5432 -d userdb -U testuser
+Password for user testuser: 
+psql (11.5, server 11.6)
+Type "help" for help.
+
+userdb=> 
+```
+
 # 总结
 目前AntDB初步具备上云能力，且数据能持久存储。 但在HA高可用、主从架构方面，还不够完善，仍需继续探索。
 # 参考
