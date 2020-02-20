@@ -4,7 +4,7 @@
 通过本文实现下述功能：
 * operator 部署
 * postgresql 部署
-* 访问 postgresql 服务
+* postgresql 服务访问
 
 ***
 
