@@ -5,7 +5,7 @@
 * operator 部署
 * postgresql 部署
 * postgresql 服务访问
-* 问题整理
+* 验证过程中的问题分析处理
 
 ***
 
