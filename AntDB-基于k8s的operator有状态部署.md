@@ -18,6 +18,7 @@
 |go 版本|1.13.7|https://dl.google.com/go/go1.13.7.linux-amd64.tar.gz|
 |expenv 版本|1.2.0|https://github.com/blang/expenv，expenv已在pgo客户端版本集成，但不用单独安装，直接安装pgo即可|
 |AntDB 版本|4.1devel 461fafc|单机版|
+|pgaudit 版本|1.3.0|https://github.com/pgaudit/pgaudit/archive/1.3.0.zip|
 |容器内os 版本|centos7||
 
 # 需要准备的镜像
@@ -256,7 +257,9 @@ docker build --build-arg PG_MAJOR=11 --build-arg PG_LBL=11 --build-arg BACKREST_
 ## 2. 给镜像打标签
 
 -- 1. 为什么要打标签
+
 构建后的镜像，如下。该镜像名，没有前缀，即从哪个镜像仓库拉取下载的。
+
 ```
 # docker images|more
 REPOSITORY                                                       TAG                  IMAGE ID            CREATED             SIZE
@@ -265,8 +268,10 @@ antdb-ha                                                         latest         
 
 该前缀默认crunchydata，即从该仓库拉取，对应配置文件为
 
+```
 # cat $PGOROOT/conf/postgres-operator/pgo.yaml|grep CCPImagePrefix:
   CCPImagePrefix:  crunchydata
+```
 
 此处，因为其他镜像仍使用官方的默认镜像，因此我们不做调整，只将antdb-ha的镜像打个tag，推入本地即可(docker pull时优先从本地拉取)。
 
@@ -333,19 +338,14 @@ crunchydata/antdb-ha                                                       lates
 # 创建AntDB 应用
 
 ```
-# pgo create cluster mycluster2 --ccp-image=antdb-ha --ccp-image-tag=latest --namespace=pgouser1
-created Pgcluster mycluster2
+# pgo create cluster antdb --ccp-image=antdb-ha --ccp-image-tag=latest --namespace=pgouser1
+created Pgcluster antdb 
 workflow id b67b1140-0393-471b-8bb6-52716c4c31c0
 ```
 
 验证 AntDB 应用部署是否成功
 ```
-# kubectl get pod -n pgouser1
-NAME                                              READY   STATUS      RESTARTS   AGE
-backrest-backup-mycluster-dp2g6                   0/1     Completed   0          36m
-mycluster-9b6b9799b-tqq8p                         1/1     Running     0          36m
-mycluster-backrest-shared-repo-6846ffbc4c-bjvw5   1/1     Running     0          36m
-mycluster-stanza-create-wfc59                     0/1     Completed   0          36m
+
 ```
 
 # 访问AntDB服务
@@ -435,8 +435,56 @@ Type "help" for help.
 userdb=> 
 ```
 
+# 遇到的问题
+## 1. FATAL:  could not access file "pgaudit.so": No such file or directory
+
+**问题现象**
+```
+# docker logs 167c86bbd6e2
+2020-02-28 05:51:59,770 INFO: trying to bootstrap a new cluster
+The files belonging to this database system will be owned by user "postgres".
+This user must also own the server process.
+
+The database cluster will be initialized with locale "en_US.utf-8".
+The default text search configuration will be set to "english".
+
+Data page checksums are disabled.
+
+fixing permissions on existing directory /pgdata/antdb1 ... ok
+creating subdirectories ... ok
+selecting default max_connections ... 100
+selecting default shared_buffers ... 128MB
+selecting default timezone ... UTC
+selecting dynamic shared memory implementation ... posix
+creating configuration files ... ok
+running bootstrap script ... ok
+performing post-bootstrap initialization ... ok
+syncing data to disk ... ok
+
+Success. You can now start the database server using:
+
+    /usr/pgsql-11/bin/pg_ctl -D /pgdata/antdb1 -l logfile start
+
+
+WARNING: enabling "trust" authentication for local connections
+You can change this by editing pg_hba.conf or using the option -A, or
+--auth-local and --auth-host, the next time you run initdb.
+2020-02-28 05:52:03,084 INFO: postmaster pid=204
+2020-02-28 05:52:03.096 UTC [204] FATAL:  could not access file "pgaudit.so": No such file or directory
+2020-02-28 05:52:03.096 UTC [204] LOG:  database system is shut down
+/tmp:5432 - no response
+2020-02-28 05:52:04,105 ERROR: postmaster is not running
+2020-02-28 05:52:04,107 INFO: removing initialize key after failed attempt to bootstrap the cluster
+```
+
+**错误原因** 官方的镜像使用了pgaudit插件，需要安装到我们的antdb-ha镜像里面
+
+**解决方式** 
+
+调整dockerfile，将pgaudit编译进AntDB的程序中 或 直接提供已编译过pgaudit的AntDB的tar包，直接使用 ADD 命令加入dockerfile即可。 
+
 # 总结
-AntDB 单机版镜像已部署成功，后续在使用/ha切换和其他一些方面，仍需测试验证。
+AntDB 单机版镜像已部署成功，后续在使用/ha切换/operator和其他一些方面，仍需测试验证。
 
 另外，一些专用术语(如镜像前缀crunchydata如何调整等)、数据库参数调整、配套工具等，仍需进一步研究，使其更接近于AntDB的品性。
 
