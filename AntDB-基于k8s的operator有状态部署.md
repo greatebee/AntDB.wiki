@@ -2,9 +2,8 @@
 ***
 本文主要探讨AntDB基于k8s通过operator实现有状态部署的实施方案。
 通过本文实现下述功能：
-* operator 部署
-* postgresql 部署
-* postgresql 服务访问
+* AntDB 镜像制作
+* AntDB 应用部署
 * 验证过程中的问题分析处理
 
 ***
