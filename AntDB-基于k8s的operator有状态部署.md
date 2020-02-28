@@ -342,19 +342,24 @@ created Pgcluster antdb
 workflow id b67b1140-0393-471b-8bb6-52716c4c31c0
 ```
 
-验证 AntDB 应用部署是否成功
+验证 antdb 应用部署是否成功
 ```
-
+# kubectl get pod -n pgouser1
+NAME                                             READY   STATUS             RESTARTS   AGE
+antdb-74677dd9c4-7gjq7                           1/1     Running            0          11m
+antdb-backrest-shared-repo-7b87556cb6-prvm2      1/1     Running            0          11m
+antdb-stanza-create-vnkvl                        0/1     Completed          0          11m
+backrest-backup-antdb-g9z44                      0/1     Completed          0          10m
 ```
 
 # 访问AntDB服务
 ## 获取AntDB 的服务信息
 
 ```
-# kubectl -n pgouser1 describe pod mycluster-9b6b9799b-tqq8p|grep conn_url
-{"conn_url":"postgres://172.30.17.10:5432/postgres","api_url":"http://172.30.17.10:8009/patroni","state":"running","role":"master","versio...
+# kubectl -n pgouser1 describe pod antdb-74677dd9c4-7gjq7|grep conn_url
+{"conn_url":"postgres://172.30.53.29:5432/postgres","api_url":"http://172.30.53.29:8009/patroni","state":"running","role":"master","versio...
 ```
-从返回的信息，可以获取服务地址为 172.30.17.10:5432/postgres
+从返回的信息，可以获取服务地址为 172.30.53.29:5432/postgres
 
 由于该镜像默认将ip使用md5访问，且数据库的初始用户密码未提供。因此 需要通过docker exec 方式进入容器后，通过localhost方式登录后，修改密码后，方能连接。步骤如下：
 
@@ -371,11 +376,17 @@ de02a34bc7dd        f76ab5247544                       "/opt/cpm/bin/bootst…" 
 # docker exec -it de02a34bc7dd /bin/bash
 ```
 
-3. 登录数据库，调整用户密码
+3. 登录数据库，查看数据库版本信息及调整用户密码
 ```
 bash-4.2$ psql -p 5432
 psql (11.6)
 Type "help" for help.
+
+postgres=# select version(); 
+                                                           version                                                            
+------------------------------------------------------------------------------------------------------------------------------
+ PostgreSQL 11.5 ADB 4.1devel 461fafc on x86_64-pc-linux-gnu, compiled by gcc (GCC) 4.8.5 20150623 (Red Hat 4.8.5-36), 64-bit
+(1 row)
 
 postgres=# alter user testuser password 'xxxxxx';
 ALTER ROLE
@@ -409,7 +420,7 @@ postgres=# \du
 退出该容器，使用psql连接虚拟ip访问
 
 ```
-# psql -h 172.30.17.10 -p 5432 -d userdb -U testuser
+# psql -h 172.30.53.29 -p 5432 -d userdb -U testuser
 Password for user testuser: 
 psql (11.5, server 11.6)
 Type "help" for help.
@@ -421,9 +432,9 @@ userdb=>
 ```
 --获取CLUSTER-IP的地址
 # kubectl get service -n pgouser1
-NAME                             TYPE        CLUSTER-IP       EXTERNAL-IP   PORT(S)                                         AGE
-mycluster                        ClusterIP   10.254.230.242   <none>        5432/TCP,10000/TCP,2022/TCP,9187/TCP,8009/TCP   74m
-mycluster-backrest-shared-repo   ClusterIP   10.254.122.152   <none>        2022/TCP                                        74m
+NAME                           TYPE        CLUSTER-IP       EXTERNAL-IP   PORT(S)                                         AGE
+antdb                        ClusterIP   10.254.230.242   <none>        5432/TCP,10000/TCP,2022/TCP,9187/TCP,8009/TCP   74m
+antdb-backrest-shared-repo   ClusterIP   10.254.122.152   <none>        2022/TCP                                        74m
 
 --通过CLUSTER-IP访问AntDB服务
 # psql -h 10.254.230.242 -p 5432 -d userdb -U testuser
