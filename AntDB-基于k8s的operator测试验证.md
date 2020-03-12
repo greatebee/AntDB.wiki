@@ -506,6 +506,9 @@ postgres=# select now();
 # pgo backup antdb -n pgouser1
 created Pgtask backrest-backup-antdb
 
+后台实际调用的命令
+pgbackrest backup --type=full
+
 备份任务成功执行，耗时 15s
 # kubectl get job -n pgouser1
 NAME                    COMPLETIONS   DURATION   AGE
@@ -538,11 +541,114 @@ stanza: db
             backup reference list: 20200312-044533F
 ```
 
-### 4.1 数据库restore
+### 4.2 数据库restore
 ```
+# pgo restore antdb -n pgouser1 --pitr-target='2020-03-12 08:24:51.53954+00' --backup-opts='--type=time'
+Warning:  If currently running, the primary database in this cluster will be stopped and recreated as part of this workflow!
+WARNING: Are you sure? (yes/no): yes
+restore performed on antdb to antdb-febu opts=--type=time pitr-target=2020-03-12 08:24:51.53954+00
+
+后台实际调用的命令
+pgbackrest restore --type=time '--target=2020-03-12 08:24:51.53954+00'
+
+当前集群状态，所有antdb集群的pod被重建
+# kubectl get pod -n pgouser1
+NAME                                                  READY   STATUS              RESTARTS   AGE
+antdb-5fb8d7898d-98lv4                                1/1     Running             0          42m
+antdb-backrest-shared-repo-6cfbc4f764-j2m6j           1/1     Running             0          42m
+antdb-ksaq-79d55bc7cf-gxzqd                           1/1     Running             0          3m17s
+antdb-stanza-create-gsfsg                             0/1     Completed           0          41m
+antdb-wtlp-64c665cc74-qm9wz                           1/1     Running             0          3m14s
+backrest-backup-antdb-lngck                           0/1     Completed           0          41m
+
+# pgo show cluster antdb -n pgouser1
+
+cluster : antdb (antdb-ha:4.0)
+        pod : antdb-5fb8d7898d-98lv4 (Running) on centos76-2 (1/1) (primary)
+        pvc : antdb
+        pod : antdb-ksaq-79d55bc7cf-gxzqd (Running) on centos76-2 (1/1) (replica)
+        pvc : antdb-ksaq
+        pod : antdb-wtlp-64c665cc74-qm9wz (Running) on centos76-2 (1/1) (replica)
+        pvc : antdb-wtlp
+
+登录数据库，查看是否已恢复到指定时间点
+postgres=# select version();
+                                                           version                                                            
+------------------------------------------------------------------------------------------------------------------------------
+ PostgreSQL 11.5 ADB 4.1devel 461fafc on x86_64-pc-linux-gnu, compiled by gcc (GCC) 4.8.5 20150623 (Red Hat 4.8.5-36), 64-bit
+(1 row)
+
+postgres=# table sy01;
+ id 
+----
+  1
+  2
+(2 rows)
+
+**注：此处pgbackrest工具将其恢复到最新了，未按命令中指定时间点恢复。已记录该问题，原因尚不能定位。**
 
 ```
 
+## 5. 数据库 版本升级
+准备将镜像从antdb-ha:4.0 升级至 antdb-ha:6.0。
+
+其中：
+
+antdb-ha:4.0 是使用4.1devel 461fafc的git commit号制作的镜像
+
+antdb-ha:6.0 是使用4.1devel d5cbd85的git commit号制作的镜像
+
+```
+-- 执行版本升级
+# pgo upgrade antdb -n pgouser1 --ccp-image-tag=6.0 -n pgouser1
+
+created minor upgrade task for antdb
+
+-- 升级期间集群的状态
+(串行方式升级，升级顺序为replicas, backrest-repo, then primary；升级时，对应实例处于停机状态，其他实例正常运行)
+# pgo test antdb -n pgouser1
+
+cluster : antdb
+        Services
+                primary (10.98.242.2:5432): UP
+                replica (10.107.147.96:5432): UP
+        Instances
+                unknown (antdb-5ccc777946-kcm2n): DOWN
+                unknown (antdb-5fb8d7898d-98lv4): DOWN
+                unknown (antdb-ksaq-7c6f55dc45-5kc76): UP
+                primary (antdb-wtlp-646f66fb8d-lwk9z): UP
+
+-- 最终状态
+# pgo test antdb -n pgouser1
+
+cluster : antdb
+        Services
+                primary (10.98.242.2:5432): UP
+                replica (10.107.147.96:5432): UP
+        Instances
+                replica (antdb-5ccc777946-kcm2n): UP
+                replica (antdb-ksaq-7c6f55dc45-5kc76): UP
+                primary (antdb-wtlp-646f66fb8d-lwk9z): UP
+
+登录数据库，检查版本号
+# docker exec -it 2b24c58e9370 psql
+psql (11.5)
+Type "help" for help.
+
+postgres=# select version();
+                                                           version                                                            
+------------------------------------------------------------------------------------------------------------------------------
+ PostgreSQL 11.5 ADB 4.1devel d5cbd85 on x86_64-pc-linux-gnu, compiled by gcc (GCC) 4.8.5 20150623 (Red Hat 4.8.5-36), 64-bit
+(1 row)
+
+postgres=# table sy01;
+ id 
+----
+  1
+  2
+(2 rows)
+
+```
 
 # 遇到的问题
 ## 1. clone操作，新的集群只克隆了master节点，slave节点全都没克隆过来。
@@ -569,6 +675,21 @@ task submitted      2020-03-12T04:56:49Z
 **解决方式** 
 
 尚未找到解决方案。 
+
+## 2. 按指定时间点restore后，未恢复到指定时间点，总是恢复到最新的时间点
+
+**问题现象**
+
+```
+执行下述命令后，数据库总是被恢复到最新时间点
+pgo restore antdb -n pgouser1 --pitr-target='2020-03-12 08:24:51.53954+00' --backup-opts='--type=time'
+```
+
+**错误原因** 尚未定位
+
+**解决方式** 
+
+尚未找到解决方案。
 
 # 总结
 AntDB 单机版镜像已部署成功，后续在使用/ha切换/operator和其他一些方面，仍需测试验证。
