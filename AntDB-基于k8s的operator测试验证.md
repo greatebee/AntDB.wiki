@@ -1,0 +1,581 @@
+# AntDB 基于k8s的operator测试验证
+***
+本文主要探讨AntDB基于k8s通过operator的测试方案验证。
+
+通过本文测试验证operator提供的下述功能点：
+
+* master 节点clone
+* slave 节点扩大/缩小节点数
+* 集群 failover
+* 数据库 backup/restore
+* 数据库 版本升级(升级前后版本需兼容，且在停机状态下升级)
+
+额外提供的功能点：
+
+* 集群中master节点提供一个独立CLUSTER IP，slave组所有节点提供一个独立CLUSTER IP
+* 集成pgbouncer ，提供连接池和负载均衡能力。结合CLUSTER IP + pgboucer，提供缓存池的同时，实现读写分离 + slave节点负载均衡
+* initdb时，数据库参数可指定配置
+
+***
+
+# 版本说明
+|postgres-operator 服务端版本|4.2.1|https://github.com/CrunchyData/postgres-operator/tree/v4.2.1|
+|:-----|:-------|:-------|
+|postgres-operator 客户端版本(pgo)|4.2.1|https://github.com/CrunchyData/postgres-operator/releases/download/v4.2.1/postgres-operator.4.2.1.tar.gz|
+|kubernetes 版本|1.13+||
+|docker 版本|18.09.8||
+|go 版本|1.13.7|https://dl.google.com/go/go1.13.7.linux-amd64.tar.gz|
+|expenv 版本|1.2.0|https://github.com/blang/expenv，expenv已在pgo客户端版本集成，但不用单独安装，直接安装pgo即可|
+|AntDB 版本(升级前)|PostgreSQL 11.5 ADB 4.1devel 461fafc|已编译pgaudit插件的单机版，对应镜像antdb-ha:4.0 |
+|AntDB 版本(升级后)|PostgreSQL 11.5 ADB 4.1devel d5cbd85|已编译pgaudit插件的单机版，对应镜像antdb-ha:6.0 |
+|pgaudit 版本|1.3.0|https://github.com/pgaudit/pgaudit/archive/1.3.0.zip|
+|容器内os 版本|centos7||
+
+# 需要准备的镜像
+
+**AntDB相关镜像：**
+
+* antdb-ha
+
+antdb-ha替换crunchydata官方的crunchy-postgres-ha镜像。其他镜像，全部使用官方默认镜像即可。
+
+# 功能测试
+## 0. 环境准备
+* 清理k8s环境
+```
+# cd $PGOROOT
+# pwd
+/data/pgo/odev/src/github.com/crunchydata/postgres-operator-4.2.1
+# make cleannamespaces
+cd deploy && ./cleannamespaces.sh
+deleting the namespaces the operator is deployed into (pgo)...
+namespace pgo deleted
+
+deleting the watched namespaces...
+namespace "pgouser1" deleted
+namespace "pgouser2" deleted
+```
+
+* 清理并重建pv持久卷
+```
+# cd $PGOROOT
+# ./pv/create-pv.sh 
+create the test PV and PVC using the HostPath dir
+creating PV crunchy-pv1
+warning: deleting cluster-scoped resources, not scoped to the provided namespace
+persistentvolume "crunchy-pv1" deleted
+persistentvolume/crunchy-pv1 created
+······
+creating PV crunchy-pv20
+warning: deleting cluster-scoped resources, not scoped to the provided namespace
+persistentvolume "crunchy-pv20" deleted
+persistentvolume/crunchy-pv20 created
+# kubectl get pv
+NAME           CAPACITY   ACCESS MODES   RECLAIM POLICY   STATUS      CLAIM   STORAGECLASS   REASON   AGE
+crunchy-pv1    1Gi        RWX            Retain           Available                                   66s
+crunchy-pv10   1Gi        RWX            Retain           Available                                   62s
+crunchy-pv11   1Gi        RWX            Retain           Available                                   61s
+crunchy-pv12   1Gi        RWX            Retain           Available                                   61s
+crunchy-pv13   1Gi        RWX            Retain           Available                                   60s
+crunchy-pv14   1Gi        RWX            Retain           Available                                   60s
+crunchy-pv15   1Gi        RWX            Retain           Available                                   60s
+crunchy-pv16   1Gi        RWX            Retain           Available                                   59s
+crunchy-pv17   1Gi        RWX            Retain           Available                                   59s
+crunchy-pv18   1Gi        RWX            Retain           Available                                   58s
+crunchy-pv19   1Gi        RWX            Retain           Available                                   58s
+crunchy-pv2    1Gi        RWX            Retain           Available                                   65s
+crunchy-pv20   1Gi        RWX            Retain           Available                                   58s
+crunchy-pv3    1Gi        RWX            Retain           Available                                   65s
+crunchy-pv4    1Gi        RWX            Retain           Available                                   64s
+crunchy-pv5    1Gi        RWX            Retain           Available                                   64s
+crunchy-pv6    1Gi        RWX            Retain           Available                                   64s
+crunchy-pv7    1Gi        RWX            Retain           Available                                   63s
+crunchy-pv8    1Gi        RWX            Retain           Available                                   63s
+crunchy-pv9    1Gi        RWX            Retain           Available                                   62s
+```
+
+* 新建AntDB k8s operator环境
+-- 新建 k8s operator环境
+```
+# make setupnamespaces
+cd deploy && ./setupnamespaces.sh
+creating pgo namespace to deploy the Operator into...
+namespace pgo created
+
+creating namespaces for the Operator to watch and create PG clusters into...
+namespace pgouser1 creating...
+Error from server (NotFound): namespaces "pgouser1" not found
+error: 'pgo-created-by' already has a value (add-script), and --overwrite is false
+error: 'vendor' already has a value (crunchydata), and --overwrite is false
+error: 'pgo-installation-name' already has a value (devtest), and --overwrite is false
+namespace pgouser2 creating...
+Error from server (NotFound): namespaces "pgouser2" not found
+error: 'pgo-created-by' already has a value (add-script), and --overwrite is false
+error: 'vendor' already has a value (crunchydata), and --overwrite is false
+error: 'pgo-installation-name' already has a value (devtest), and --overwrite is false
+[root@centos76-1 postgres-operator-4.2.1]# $PGOROOT/deploy/install-bootstrap-creds.sh
+secret/pgorole-pgoadmin created
+secret/pgouser-pgoadmin created
+[root@centos76-1 postgres-operator-4.2.1]# make installrbac
+cd deploy && ./install-rbac.sh
+clusterrole.rbac.authorization.k8s.io "pgo-cluster-role" deleted
+  ./install-rbac.sh: line 20: oc: command not found
+secret "pgorole-pgoadmin" deleted
+secret/pgorole-pgoadmin created
+secret "pgouser-pgoadmin" deleted
+secret/pgouser-pgoadmin created
+clusterrole.rbac.authorization.k8s.io/pgo-cluster-role created
+serviceaccount/postgres-operator created
+clusterrolebinding.rbac.authorization.k8s.io/pgo-cluster-role created
+role.rbac.authorization.k8s.io/pgo-role created
+rolebinding.rbac.authorization.k8s.io/pgo-role created
+Generating a 2048 bit RSA private key
+..........................................................+++
+................................................................................................................................+++
+writing new private key to '/data/pgo/odev/src/github.com/crunchydata/postgres-operator-4.2.1/conf/postgres-operator/server.key'
+-----
+Generating public/private rsa key pair.
+/data/pgo/odev/src/github.com/crunchydata/postgres-operator-4.2.1/conf/pgo-backrest-repo/ssh_host_rsa_key already exists.
+Overwrite (y/n)? y
+[root@centos76-1 postgres-operator-4.2.1]# make deployoperator
+cd deploy && ./deploy.sh
+secret/pgo-backrest-repo-config created
+secret/pgo.tls created
+configmap/pgo-config created
+deployment.apps/postgres-operator created
+service/postgres-operator created
+[root@centos76-1 postgres-operator-4.2.1]# kubectl get service postgres-operator -n pgo
+NAME                TYPE        CLUSTER-IP      EXTERNAL-IP   PORT(S)                      AGE
+postgres-operator   ClusterIP   10.98.103.143   <none>        8443/TCP,4171/TCP,4150/TCP   10s
+[root@centos76-1 postgres-operator-4.2.1]# kubectl get pod --selector=name=postgres-operator -n pgo
+NAME                                 READY   STATUS    RESTARTS   AGE
+postgres-operator-576cc8f865-fm5m7   4/4     Running   0          19s
+```
+
+-- 调整k8s API的接口ip地址的环境变量
+```
+# vim ~/.bashrc
+export PGO_APISERVER_URL=https://10.98.103.143:8443
+# source ~/.bashrc
+```
+-- 为AntDB的应用新建k8s的用户
+```
+# vim ~/.pgouser
+pgoadmin:examplepassword
+# pgo create pgouser someuser --pgouser-namespaces="pgouser1,pgouser2" --pgouser-password=somepassword --pgouser-roles="pgoadmin"
+Created pgouser.
+# vim ~/.pgouser
+someuser:somepassword
+# pgo version
+pgo client version 4.2.1
+pgo-apiserver version 4.2.1
+# kubectl get pod -n pgouser1
+No resources found in pgouser1 namespace.
+```
+
+-- 搭建AntDB 的k8s operator集群(antdb-ha:4.0 的一个镜像，AntDB的git commit号是461fafc)
+```
+# pgo create cluster antdb  --ccp-image=antdb-ha --ccp-image-tag=4.0 --namespace=pgouser1 --replica-count=2
+created Pgcluster antdb
+workflow id 51c9c73c-85dd-4f71-bf1f-c48b62fa6791
+
+-- submit 时间
+# pgo show workflow 51c9c73c-85dd-4f71-bf1f-c48b62fa6791 -n pgouser1
+parameter           value
+---------           -----
+pg-cluster          antdb
+task submitted      2020-03-12T04:44:57Z
+workflowid          51c9c73c-85dd-4f71-bf1f-c48b62fa6791
+
+-- complete 时间
+# pgo show workflow 51c9c73c-85dd-4f71-bf1f-c48b62fa6791 -n pgouser1
+parameter           value
+---------           -----
+pg-cluster          antdb
+task completed      2020-03-12T04:45:27Z
+task submitted      2020-03-12T04:44:57Z
+workflowid          51c9c73c-85dd-4f71-bf1f-c48b62fa6791
+
+-- AntDB集群状态(master 已处于running)
+# kubectl get pod -n pgouser1
+NAME                                          READY   STATUS      RESTARTS   AGE
+antdb-backrest-shared-repo-6cfbc4f764-fv57d   1/1     Running     0          101s
+antdb-d8f8699-5tbgs                           1/1     Running     0          100s
+antdb-stanza-create-mv22x                     0/1     Completed   0          78s
+backrest-backup-antdb-9m5qt                   1/1     Running     0          74s
+
+-- 过几秒钟再观察slave状态( 2个slave 也处于running)
+# kubectl get pod -n pgouser1
+NAME                                          READY   STATUS      RESTARTS   AGE
+antdb-backrest-shared-repo-6cfbc4f764-fv57d   1/1     Running     0          3m11s
+antdb-d8f8699-5tbgs                           1/1     Running     0          3m10s
+antdb-ltnc-6dfb8c4647-9hhd7                   0/1     Running     0          82s
+antdb-stanza-create-mv22x                     0/1     Completed   0          2m48s
+antdb-tblw-d969f7cff-5gxpg                    0/1     Running     0          78s
+backrest-backup-antdb-9m5qt                   0/1     Completed   0          2m44s
+
+-- 查看AntDB 集群当前状态
+# pgo show cluster antdb -n pgouser1
+
+cluster : antdb (antdb-ha:4.0)
+        pod : antdb-d8f8699-5tbgs (Running) on centos76-2 (1/1) (primary)
+        pvc : antdb
+        pod : antdb-ltnc-6dfb8c4647-9hhd7 (Running) on centos76-2 (1/1) (replica)
+        pvc : antdb-ltnc
+        pod : antdb-tblw-d969f7cff-5gxpg (Running) on centos76-2 (1/1) (replica)
+        pvc : antdb-tblw
+        resources : CPU Limit= Memory Limit=, CPU Request= Memory Request=
+        storage : Primary=1G Replica=1G
+        deployment : antdb
+        deployment : antdb-backrest-shared-repo
+        deployment : antdb-ltnc
+        deployment : antdb-tblw
+        service : antdb - ClusterIP (10.109.68.125)
+        service : antdb-replica - ClusterIP (10.106.177.184)
+        pgreplica : antdb-ltnc
+        pgreplica : antdb-tblw
+        labels : name=antdb pg-pod-anti-affinity= pgo-backrest=true autofail=true crunchy-pgbadger=false crunchy-pgha-scope=antdb pgo-version=4.2.1 crunchy_collect=false deployment-name=antdb pg-cluster=antdb workflowid=51c9c73c-85dd-4f71-bf1f-c48b62fa6791 archive-timeout=60 current-primary=antdb pgouser=someuser 
+
+**注：该命令返回下述信息**
+
+* AntDB的镜像信息
+* 主从节点IP分布信息
+* 主从节点各自的ClusterIP信息
+* 容器的系统资源分配信息
+* 数据库初始化时的参数信息
+
+环境准备完毕，下面进行功能测试。
+```
+
+## 1. master 节点clone
+```
+# pgo clone antdb newantdb -n pgouser1
+Created clone task for:  newantdb
+workflow id is  2cec9b6f-e716-44f8-af17-799a0fe79f42
+
+# kubectl get pod -n pgouser1
+NAME                                            READY   STATUS      RESTARTS   AGE
+antdb-backrest-shared-repo-6cfbc4f764-fv57d     1/1     Running     0          29m
+antdb-d8f8699-5tbgs                             1/1     Running     0          29m
+antdb-ltnc-6dfb8c4647-9hhd7                     1/1     Running     0          27m
+antdb-stanza-create-mv22x                       0/1     Completed   0          28m
+antdb-tblw-d969f7cff-5gxpg                      1/1     Running     0          27m
+backrest-backup-antdb-9m5qt                     0/1     Completed   0          28m
+backrest-backup-newantdb-78j97                  0/1     Completed   0          15m
+newantdb-66d9d47cdb-vsgsd                       1/1     Running     0          16m
+newantdb-backrest-shared-repo-7b4f878f6-g9n8p   1/1     Running     0          16m
+newantdb-stanza-create-4njjs                    0/1     Completed   0          15m
+pgo-backrest-repo-sync-newantdb-iwfx-49rr6      0/1     Completed   0          17m
+restore-newantdb-vjsg-p2s8s                     0/1     Completed   0          16m
+
+# pgo show cluster newantdb -n pgouser1
+
+cluster : newantdb (antdb-ha:4.0)
+        pod : newantdb-66d9d47cdb-vsgsd (Running) on centos76-2 (1/1) (primary)
+        pvc : newantdb
+        pod : pgo-backrest-repo-sync-newantdb-iwfx-49rr6 (Succeeded) on centos76-2 (0/1) (unknown)
+        pvc : newantdb-pgbr-repo
+        resources : CPU Limit= Memory Limit=, CPU Request= Memory Request=
+        storage : Primary=1G Replica=1G
+        deployment : newantdb
+        deployment : newantdb-backrest-shared-repo
+        service : newantdb - ClusterIP (10.99.219.198)
+        labels : crunchy-pgha-scope=newantdb deployment-name=newantdb name=newantdb pgo-version=4.2.1 pgouser=someuser workflowid=2cec9b6f-e716-44f8-af17-799a0fe79f42 autofail=true backrest-storage-type= pgo-backrest=true vendor=crunchydata current-primary=newantdb pg-cluster=newantdb 
+
+```
+
+## 2. slave 节点扩大/缩小节点数
+### 2.1 扩大节点数
+-- 当前节点信息 1主2从 架构
+```
+# pgo show cluster antdb -n pgouser1
+
+cluster : antdb (antdb-ha:4.0)
+        pod : antdb-d8f8699-5tbgs (Running) on centos76-2 (1/1) (primary)
+        pvc : antdb
+        pod : antdb-ltnc-6dfb8c4647-9hhd7 (Running) on centos76-2 (1/1) (replica)
+        pvc : antdb-ltnc
+        pod : antdb-tblw-d969f7cff-5gxpg (Running) on centos76-2 (1/1) (replica)
+        pvc : antdb-tblw
+```
+
+-- 扩大1个节点，调整为1主3从架构
+```
+# pgo scale antdb --replica-count=1 -n pgouser1
+WARNING: Are you sure? (yes/no): yes
+created Pgreplica antdb-lprc
+
+# pgo show cluster antdb -n pgouser1
+
+cluster : antdb (antdb-ha:4.0)
+        pod : antdb-d8f8699-5tbgs (Running) on centos76-2 (1/1) (primary)
+        pvc : antdb
+        pod : antdb-lprc-7555bb647-gqb2c (Running) on centos76-2 (1/1) (replica)
+        pvc : antdb-lprc
+        pod : antdb-ltnc-6dfb8c4647-9hhd7 (Running) on centos76-2 (1/1) (replica)
+        pvc : antdb-ltnc
+        pod : antdb-tblw-d969f7cff-5gxpg (Running) on centos76-2 (1/1) (replica)
+        pvc : antdb-tblw
+
+# kubectl get pod -n pgouser1
+NAME                                          READY   STATUS      RESTARTS   AGE
+antdb-backrest-shared-repo-6cfbc4f764-fv57d   1/1     Running     0          44m
+antdb-d8f8699-5tbgs                           1/1     Running     0          44m
+antdb-lprc-7555bb647-gqb2c                    1/1     Running     0          98s
+antdb-ltnc-6dfb8c4647-9hhd7                   1/1     Running     0          42m
+antdb-stanza-create-mv22x                     0/1     Completed   0          43m
+antdb-tblw-d969f7cff-5gxpg                    1/1     Running     0          42m
+backrest-backup-antdb-9m5qt                   0/1     Completed   0          43m
+
+进入master节点的容器，确认信扩容的slave节点已添加成功
+# docker exec -it 4907f4a88334 psql
+psql (11.5)
+Type "help" for help.
+
+postgres=# select application_name,client_addr,backend_start,sync_state from pg_stat_replication ;
+      application_name       | client_addr |         backend_start         | sync_state 
+-----------------------------+-------------+-------------------------------+------------
+ antdb-ltnc-6dfb8c4647-9hhd7 | 10.244.1.53 | 2020-03-12 04:48:12.057262+00 | async
+ antdb-tblw-d969f7cff-5gxpg  | 10.244.1.54 | 2020-03-12 04:48:15.271258+00 | async
+ antdb-lprc-7555bb647-gqb2c  | 10.244.1.71 | 2020-03-12 05:28:29.516958+00 | async
+(3 rows)
+
+postgres=# select version();
+                                                           version                                                            
+------------------------------------------------------------------------------------------------------------------------------
+ PostgreSQL 11.5 ADB 4.1devel 461fafc on x86_64-pc-linux-gnu, compiled by gcc (GCC) 4.8.5 20150623 (Red Hat 4.8.5-36), 64-bit
+(1 row)
+
+```
+
+### 2.2 缩小节点数
+-- 当前节点信息 1主3从 架构
+```
+# pgo show cluster antdb -n pgouser1
+
+cluster : antdb (antdb-ha:4.0)
+        pod : antdb-d8f8699-5tbgs (Running) on centos76-2 (1/1) (primary)
+        pvc : antdb
+        pod : antdb-lprc-7555bb647-gqb2c (Running) on centos76-2 (1/1) (replica)
+        pvc : antdb-lprc
+        pod : antdb-ltnc-6dfb8c4647-9hhd7 (Running) on centos76-2 (1/1) (replica)
+        pvc : antdb-ltnc
+        pod : antdb-tblw-d969f7cff-5gxpg (Running) on centos76-2 (1/1) (replica)
+        pvc : antdb-tblw
+
+```
+
+-- 缩小一个slave节点，调整为 1主2从 架构
+```
+# pgo scaledown antdb --query -n pgouser1
+
+Cluster: antdb
+REPLICA                 STATUS          NODE            REPLICATION LAG
+                        running                                    0 MB
+antdb-ltnc              running         centos76-2                 0 MB
+                        running                                    0 MB
+
+# pgo scaledown antdb --target=antdb-tblw -n pgouser1
+WARNING: Are you sure? (yes/no): yes
+deleted Pgreplica antdb-tblw
+
+指定的slave节点已从集群中剔除
+# pgo show cluster antdb -n pgouser1
+
+cluster : antdb (antdb-ha:4.0)
+        pod : antdb-d8f8699-5tbgs (Running) on centos76-2 (1/1) (primary)
+        pvc : antdb
+        pod : antdb-lprc-7555bb647-gqb2c (Running) on centos76-2 (1/1) (replica)
+        pvc : antdb-lprc
+        pod : antdb-ltnc-6dfb8c4647-9hhd7 (Running) on centos76-2 (1/1) (replica)
+        pvc : antdb-ltnc
+
+# kubectl get pod -n pgouser1
+NAME                                          READY   STATUS    RESTARTS   AGE
+antdb-backrest-shared-repo-6cfbc4f764-fv57d   1/1     Running   0          53m
+antdb-d8f8699-5tbgs                           1/1     Running   0          53m
+antdb-lprc-7555bb647-gqb2c                    1/1     Running   0          11m
+antdb-ltnc-6dfb8c4647-9hhd7                   1/1     Running   0          51m
+
+进入master节点的容器，确认信扩容的slave节点已添加成功
+# docker exec -it 4907f4a88334 psql
+psql (11.5)
+Type "help" for help.
+
+postgres=# select application_name,client_addr,backend_start,sync_state from pg_stat_replication ;
+      application_name       | client_addr |         backend_start         | sync_state 
+-----------------------------+-------------+-------------------------------+------------
+ antdb-ltnc-6dfb8c4647-9hhd7 | 10.244.1.53 | 2020-03-12 04:48:12.057262+00 | async
+ antdb-lprc-7555bb647-gqb2c  | 10.244.1.71 | 2020-03-12 05:28:29.516958+00 | async
+(2 rows)
+```
+
+## 3. 集群 failover
+```
+-- 当前状态，pod antdb-d8f8699-5tbgs 为master节点
+# pgo show cluster antdb -n pgouser1
+
+cluster : antdb (antdb-ha:4.0)
+        pod : antdb-d8f8699-5tbgs (Running) on centos76-2 (1/1) (primary)
+        pvc : antdb
+        pod : antdb-lprc-7555bb647-gqb2c (Running) on centos76-2 (1/1) (replica)
+        pvc : antdb-lprc
+        pod : antdb-ltnc-6dfb8c4647-9hhd7 (Running) on centos76-2 (1/1) (replica)
+        pvc : antdb-ltnc
+
+-- 手工执行failover
+# pgo failover antdb -n pgouser1 --target=antdb-ltnc
+WARNING: Are you sure? (yes/no): yes
+created Pgtask (failover) for cluster antdb
+
+--重新查看集群状态，指定的pod antdb-ltnc已提升为master，old master作为slave加入集群
+# pgo show cluster antdb -n pgouser1
+
+cluster : antdb (antdb-ha:4.0)
+        pod : antdb-d8f8699-5tbgs (Running) on centos76-2 (1/1) (replica)
+        pvc : antdb
+        pod : antdb-lprc-7555bb647-gqb2c (Running) on centos76-2 (1/1) (replica)
+        pvc : antdb-lprc
+        pod : antdb-ltnc-6dfb8c4647-9hhd7 (Running) on centos76-2 (1/1) (primary)
+        pvc : antdb-ltnc
+
+--进入master节点的容器，确认failover执行成功
+# docker exec -it 4907f4a88334 psql
+psql (11.5)
+Type "help" for help.
+
+postgres=# select pg_is_in_recovery();
+ pg_is_in_recovery 
+-------------------
+ f
+(1 row)
+
+postgres=# select application_name,client_addr,backend_start,sync_state from pg_stat_replication ;
+      application_name      | client_addr |         backend_start         | sync_state 
+----------------------------+-------------+-------------------------------+------------
+ antdb-d8f8699-5tbgs        | 10.244.1.50 | 2020-03-12 05:45:34.662937+00 | async
+ antdb-lprc-7555bb647-gqb2c | 10.244.1.71 | 2020-03-12 05:45:40.648821+00 | async
+(2 rows)
+
+postgres=# select version();
+                                                           version                                                            
+------------------------------------------------------------------------------------------------------------------------------
+ PostgreSQL 11.5 ADB 4.1devel 461fafc on x86_64-pc-linux-gnu, compiled by gcc (GCC) 4.8.5 20150623 (Red Hat 4.8.5-36), 64-bit
+(1 row)
+```
+
+## 4. 数据库 backup/restore
+### 4.1 数据库backup
+```
+登录数据库，在不同时间点插入几条数据
+# docker exec -it 081df9353f74  psql
+psql (11.5)
+Type "help" for help.
+
+postgres=# select now();
+              now              
+-------------------------------
+ 2020-03-12 05:50:43.950652+00
+(1 row)
+
+postgres=# create table sy01(id int);
+CREATE TABLE
+postgres=# insert into sy01 values (1);
+INSERT 0 1
+postgres=# select now();               
+              now              
+-------------------------------
+ 2020-03-12 05:51:16.775475+00
+(1 row)
+
+postgres=# select now();
+              now              
+-------------------------------
+ 2020-03-12 05:51:24.576438+00
+(1 row)
+
+postgres=# insert into sy01 values (2);
+INSERT 0 1
+postgres=# select now();               
+              now              
+-------------------------------
+ 2020-03-12 05:51:34.172965+00
+(1 row)
+
+执行数据库备份
+# pgo backup antdb -n pgouser1
+created Pgtask backrest-backup-antdb
+
+备份任务成功执行，耗时 15s
+# kubectl get job -n pgouser1
+NAME                    COMPLETIONS   DURATION   AGE
+backrest-backup-antdb   1/1           15s        31s
+
+显示数据库备份的明细
+# pgo show backup antdb -n pgouser1
+
+backrest : antdb
+
+Storage Type: local
+stanza: db
+    status: ok
+    cipher: none
+
+    db (current)
+        wal archive min/max (11-1): 000000010000000000000001/00000002000000000000000B
+
+        full backup: 20200312-044533F
+            timestamp start/stop: 2020-03-12 04:45:33 / 2020-03-12 04:46:48
+            wal start/stop: 000000010000000000000002 / 000000010000000000000003
+            database size: 30.6MB, backup size: 30.6MB
+            repository size: 3.7MB, repository backup size: 3.7MB
+
+        incr backup: 20200312-044533F_20200312-055155I
+            timestamp start/stop: 2020-03-12 05:51:55 / 2020-03-12 05:52:05
+            wal start/stop: 00000002000000000000000A / 00000002000000000000000A
+            database size: 30.6MB, backup size: 3.0MB
+            repository size: 3.7MB, repository backup size: 327.8KB
+            backup reference list: 20200312-044533F
+```
+
+### 4.1 数据库restore
+```
+
+```
+
+
+# 遇到的问题
+## 1. clone操作，新的集群只克隆了master节点，slave节点全都没克隆过来。
+
+**问题现象**
+```
+-- 查看clone操作时的workflow信息
+# pgo show workflow 2cec9b6f-e716-44f8-af17-799a0fe79f42 -n pgouser1
+parameter           value
+---------           -----
+workflowid          2cec9b6f-e716-44f8-af17-799a0fe79f42
+clone 1.1: create pvc2020-03-12T04:56:49Z
+clone 1.2: sync pgbackrest repo2020-03-12T04:56:55Z
+clone 2: restoring backup2020-03-12T04:57:04Z
+clone 3: cluster creating2020-03-12T04:57:53Z
+pg-cluster          newantdb
+task submitted      2020-03-12T04:56:49Z
+
+只有submit时间，一直不反馈 complete 时间。状态一直显示 cluster creating 集群创建中的状态。
+```
+
+**错误原因** 尚未定位
+
+**解决方式** 
+
+尚未找到解决方案。 
+
+# 总结
+AntDB 单机版镜像已部署成功，后续在使用/ha切换/operator和其他一些方面，仍需测试验证。
+
+另外，一些专用术语(如镜像前缀crunchydata如何调整等)、数据库参数调整、配套工具等，仍需进一步研究，使其更接近于AntDB的品性。
+
+# 参考
+AntDB QQ群号：496464280
+
+[AntDB github链接](https://github.com/ADBSQL)
