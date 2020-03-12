@@ -6,7 +6,7 @@
 
 * master 节点clone
 * slave 节点扩大/缩小节点数
-* 集群 failover
+* 集群 手工failover
 * 数据库 backup/restore
 * 数据库 版本升级(升级前后版本需兼容，且在停机状态下升级)
 
@@ -15,6 +15,7 @@
 * 集群中master节点提供一个独立CLUSTER IP，slave组所有节点提供一个独立CLUSTER IP
 * 集成pgbouncer ，提供连接池和负载均衡能力。结合CLUSTER IP + pgboucer，提供缓存池的同时，实现读写分离 + slave节点负载均衡
 * initdb时，数据库参数可指定配置
+* 集群自动failover
 
 ***
 
@@ -248,6 +249,8 @@ cluster : antdb (antdb-ha:4.0)
 ```
 
 ## 1. master 节点clone
+Clone makes a copy of an existing PostgreSQL cluster managed by the Operator and creates a new PostgreSQL cluster managed by the Operator, with the data from the old cluster.
+
 ```
 # pgo clone antdb newantdb -n pgouser1
 Created clone task for:  newantdb
@@ -285,6 +288,7 @@ cluster : newantdb (antdb-ha:4.0)
 ```
 
 ## 2. slave 节点扩大/缩小节点数
+allows you to adjust a Cluster's replica configuration.
 ### 2.1 扩大节点数
 -- 当前节点信息 1主2从 架构
 ```
@@ -411,6 +415,7 @@ postgres=# select application_name,client_addr,backend_start,sync_state from pg_
 ```
 
 ## 3. 集群 failover
+Performs a manual failover.
 ```
 -- 当前状态，pod antdb-d8f8699-5tbgs 为master节点
 # pgo show cluster antdb -n pgouser1
@@ -465,6 +470,7 @@ postgres=# select version();
 ```
 
 ## 4. 数据库 backup/restore
+Performs a backup/restore
 ### 4.1 数据库backup
 ```
 登录数据库，在不同时间点插入几条数据
@@ -590,6 +596,12 @@ postgres=# table sy01;
 ```
 
 ## 5. 数据库 版本升级
+Performs an upgrade on a PostgreSQL cluster.
+
+This upgrade will update the CCPImageTag of the deployment for the primary and all replicas.
+
+The running containers are upgraded one at a time, sequentially, in the following order: replicas, backrest-repo, then primary.
+
 准备将镜像从antdb-ha:4.0 升级至 antdb-ha:6.0。
 
 其中：
