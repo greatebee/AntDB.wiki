@@ -816,9 +816,69 @@ postgres=# select version();
 ```
 
 ## 7. 集群自动failover
+antdb-ha的镜像，不仅打包了antdb的版本，也打包了patroni。
 
+软件层面的流复制和HA高可用，也是由patroni软件实现的(patroni版本号 1.6.3)。
 ```
+--当前集群架构
+# pgo show cluster antdb -n pgouser1
 
+cluster : antdb (antdb-ha:4.0)
+        pod : antdb-564765df76-sw665 (Running) on centos76-2 (1/1) (primary)
+        pvc : antdb
+        pod : antdb-aaek-58db7587c6-45zs5 (Running) on centos76-2 (1/1) (replica)
+        pvc : antdb-aaek
+        pod : antdb-oqja-7c66fb59d5-pfw8l (Running) on centos76-2 (1/1) (replica)
+        pvc : antdb-oqja
+
+# pgo test antdb -n pgouser1
+
+cluster : antdb
+        Services
+                primary (10.109.240.122:5432): UP
+                replica (10.108.194.230:5432): UP
+        Instances
+                primary (antdb-564765df76-sw665): UP
+                replica (antdb-aaek-58db7587c6-45zs5): UP
+                replica (antdb-oqja-7c66fb59d5-pfw8l): UP
+
+--模拟master节点故障(删除master节点的数据目录)
+# cd /data/pgo/odev/pv
+# rm -Rf antdb/*
+
+--slave节点antdb-oqja已经接管业务，old master 显示为down状态
+# pgo test antdb -n pgouser1
+
+cluster : antdb
+        Services
+                primary (10.109.240.122:5432): UP
+                replica (10.108.194.230:5432): UP
+        Instances
+                unknown (antdb-564765df76-sw665): DOWN
+                replica (antdb-aaek-58db7587c6-45zs5): UP
+                primary (antdb-oqja-7c66fb59d5-pfw8l): UP
+
+--old master以slave角色重新加入集群
+# pgo test antdb -n pgouser1
+
+cluster : antdb
+        Services
+                primary (10.109.240.122:5432): UP
+                replica (10.108.194.230:5432): UP
+        Instances
+                replica (antdb-564765df76-sw665): UP
+                replica (antdb-aaek-58db7587c6-45zs5): UP
+                primary (antdb-oqja-7c66fb59d5-pfw8l): UP
+
+# pgo show cluster antdb -n pgouser1
+
+cluster : antdb (antdb-ha:4.0)
+        pod : antdb-564765df76-sw665 (Running) on centos76-2 (1/1) (replica)
+        pvc : antdb
+        pod : antdb-aaek-58db7587c6-45zs5 (Running) on centos76-2 (1/1) (replica)
+        pvc : antdb-aaek
+        pod : antdb-oqja-7c66fb59d5-pfw8l (Running) on centos76-2 (1/1) (primary)
+        pvc : antdb-oqja
 ```
 
 # 遇到的问题
