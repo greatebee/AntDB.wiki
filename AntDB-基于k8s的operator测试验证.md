@@ -662,6 +662,165 @@ postgres=# table sy01;
 
 ```
 
+## 6. initdb时，数据库参数可指定配置
+
+默认的configmap 名称是xxxx-pgha-default-config。其中xxxx指 pgo create cluster 时指定的集群名称。
+
+创建定制化configmap 名称是pgo-custom-pg-config。名称可随意调整。官方提供了shell脚本和配置文件的模板，可轻松实现定制化配置。 
+
+```
+-- 调整配置模板文件中的参数配置
+# cd $PGOROOT/examples/custom-config
+按需调整postgresql.conf对应的配置项
+# vim postgres-ha.yaml
+---
+bootstrap:
+  dcs:
+    postgresql:
+      parameters:
+        logging_collector: on
+        log_directory: pglogs
+        log_min_duration_statement: 0
+        log_statement: all
+        max_wal_senders: 6
+        shared_preload_libraries: pgaudit.so,pg_stat_statements.so
+        log_directory: pg_log
+        log_destination: csvlog
+        logging_collector: on
+        log_min_messages: info
+postgresql:
+  pg_hba:
+    - local all postgres peer
+    - local all crunchyadm peer
+    - host replication primaryuser 0.0.0.0/0 md5
+    - host all primaryuser 0.0.0.0/0 reject
+    - host all postgres 0.0.0.0/0 md5
+    - host all testuser1 0.0.0.0/0 md5
+    - host all testuser2 0.0.0.0/0 md5
+
+在初始化数据库时，按需执行对应sql，完成数据库环境的初始化。(如创建自己的数据库、用户名、密码和插件等)
+# vim setup.sql 
+--- System Setup
+SET application_name="container_setup";
+
+CREATE EXTENSION IF NOT EXISTS pgaudit;
+--- add
+CREATE EXTENSION IF NOT EXISTS pg_stat_statements;
+
+CREATE USER PGHA_USER LOGIN;
+ALTER USER PGHA_USER PASSWORD 'PGHA_USER_PASSWORD';
+
+CREATE DATABASE PGHA_DATABASE;
+GRANT ALL PRIVILEGES ON DATABASE PGHA_DATABASE TO PGHA_USER;
+
+CREATE USER testuser2 LOGIN;
+ALTER USER testuser2 PASSWORD 'customconfpass';
+
+CREATE DATABASE PGHA_DATABASE;
+GRANT ALL PRIVILEGES ON DATABASE PGHA_DATABASE TO testuser2;
+
+--- PGHA_DATABASE Setup
+
+\c PGHA_DATABASE
+
+CREATE EXTENSION IF NOT EXISTS pgaudit;
+--- add 
+CREATE EXTENSION IF NOT EXISTS pg_stat_statements;
+
+CREATE SCHEMA IF NOT EXISTS PGHA_USER;
+
+/* The following has been customized for the custom-config example */
+
+SET SESSION AUTHORIZATION PGHA_USER;
+
+CREATE TABLE custom_config_table (
+        KEY VARCHAR(30) PRIMARY KEY,
+        VALUE VARCHAR(50) NOT NULL,
+        UPDATEDT TIMESTAMP NOT NULL
+);
+
+INSERT INTO custom_config_table (KEY, VALUE, UPDATEDT) VALUES ('CPU', '256', now());
+
+GRANT ALL ON custom_config_table TO testuser2;
+
+-- 执行脚本，创建configmap
+# export PGO_NAMESPACE=pgouser1
+# $PGOROOT/examples/custom-config/create.sh
+Fri Mar 13 12:58:05 CST 2020 INFO: PGO_NAMESPACE=pgouser1
+Error from server (NotFound): configmaps "pgo-custom-pg-config" not found
+configmap/pgo-custom-pg-config created
+# kubectl get configmap -n pgouser1
+NAME                   DATA   AGE
+pgo-custom-pg-config   4      37s
+
+-- 使用定制化configmap创建AntDB集群
+# pgo create cluster antdb  --ccp-image=antdb-ha --ccp-image-tag=4.0 --namespace=pgouser1 --replica-count=2 --custom-config=pgo-custom-pg-config
+created Pgcluster antdb
+workflow id 89488e2b-c6b8-4849-bc1d-d35fee33992e
+# kubectl get pod -n pgouser1
+NAME                                          READY   STATUS      RESTARTS   AGE
+antdb-564765df76-sw665                        1/1     Running     0          36s
+antdb-backrest-shared-repo-6cfbc4f764-fssv7   1/1     Running     0          36s
+antdb-stanza-create-mjg69                     0/1     Completed   0          9s
+backrest-backup-antdb-tzz4n                   1/1     Running     0          5s
+
+-- 验证定制化配置是否生效(默认的configmap xxxx-pgha-default-config，没有打开pglog，一旦数据库出现问题，不方便定位问题)
+# kubectl exec -it antdb-564765df76-sw665 psql -n pgouser1
+psql (11.5)
+Type "help" for help.
+
+postgres=# show log_destination;
+ log_destination 
+-----------------
+ csvlog
+(1 row)
+
+postgres=# show shared_preload_libraries ;
+     shared_preload_libraries     
+----------------------------------
+ pgaudit.so,pg_stat_statements.so
+(1 row)
+
+postgres=# show log_min_messages ;
+ log_min_messages 
+------------------
+ info
+(1 row)
+
+postgres=# select version();
+                                                           version                                                            
+------------------------------------------------------------------------------------------------------------------------------
+ PostgreSQL 11.5 ADB 4.1devel 461fafc on x86_64-pc-linux-gnu, compiled by gcc (GCC) 4.8.5 20150623 (Red Hat 4.8.5-36), 64-bit
+(1 row)
+
+-- 展示configmap的完整信息
+# kubectl get configmap pgo-custom-pg-config -o json -n pgouser1
+{
+    "apiVersion": "v1",
+    "data": {
+        "create.sh": "#!/bin/bash\n\n# Copyright 2018 Crunchy Data Solutions, Inc.\n# Licensed under the Apache License, Version 2.0 (the \"License\");\n# you may not use this file except in compliance with the License.\n# You may obtain a copy of the License at\n#\n# http://www.apache.org/licenses/LICENSE-2.0\n#\n# Unless required by applicable law or agreed to in writing, software\n# distributed under the License is distributed on an \"AS IS\" BASIS,\n# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.\n# See the License for the specific language governing permissions and\n# limitations under the License.\n\nRED=\"\\033[0;31m\"\nGREEN=\"\\033[0;32m\"\nRESET=\"\\033[0m\"\n\nfunction echo_err() {\n    echo -e \"${RED?}$(date) ERROR: ${1?}${RESET?}\"\n}\n\nfunction echo_info() {\n    echo -e \"${GREEN?}$(date) INFO: ${1?}${RESET?}\"\n}\n\n\nDIR=\"$( cd \"$( dirname \"${BASH_SOURCE[0]}\" )\" \u0026\u0026 pwd )\"\n\n#Error if PGO_CMD not set\nif [[ -z ${PGO_CMD} ]]\nthen\n\techo_err \"PGO_CMD is not set.\"\nfi\n\n#Error is PGO_NAMESPACE not set\nif [[ -z ${PGO_NAMESPACE} ]]\nthen\n        echo_err \"PGO_NAMESPACE is not set.\"\nfi\n\n# If both PGO_CMD and PGO_NAMESPACE are set, config map can be created.\nif [[ ! -z ${PGO_CMD} ]] \u0026\u0026 [[ ! -z ${PGO_NAMESPACE} ]]\nthen\n\n\techo_info \"PGO_NAMESPACE=${PGO_NAMESPACE}\"\n\t\n\t$PGO_CMD delete configmap pgo-custom-pg-config -n ${PGO_NAMESPACE}\n\n\t$PGO_CMD create configmap pgo-custom-pg-config --from-file=$DIR -n ${PGO_NAMESPACE}\nfi\n",
+        "postgres-ha.yaml": "---\nbootstrap:\n  dcs:\n    postgresql:\n      parameters:\n        logging_collector: on\n        log_directory: pglogs\n        log_min_duration_statement: 0\n        log_statement: all\n        max_wal_senders: 6\n        shared_preload_libraries: pgaudit.so,pg_stat_statements.so\n        log_directory: pg_log\n        log_destination: csvlog\n        logging_collector: on\n        log_min_messages: info\npostgresql:  \n  pg_hba:\n    - local all postgres peer\n    - local all crunchyadm peer\n    - host replication primaryuser 0.0.0.0/0 md5\n    - host all primaryuser 0.0.0.0/0 reject\n    - host all postgres 0.0.0.0/0 md5\n    - host all testuser1 0.0.0.0/0 md5\n    - host all testuser2 0.0.0.0/0 md5\n",
+        "postgresql.conf": "shared_buffers = 256MB\ntemp_buffers = 10MB\nwork_mem = 5MB\nshared_preload_libraries = 'pg_stat_statements.so'\n",
+        "setup.sql": "--- System Setup\nSET application_name=\"container_setup\";\n\nCREATE EXTENSION IF NOT EXISTS pgaudit;\n--- add\nCREATE EXTENSION IF NOT EXISTS pg_stat_statements;\n\nCREATE USER PGHA_USER LOGIN;\nALTER USER PGHA_USER PASSWORD 'PGHA_USER_PASSWORD';\n\nCREATE DATABASE PGHA_DATABASE;\nGRANT ALL PRIVILEGES ON DATABASE PGHA_DATABASE TO PGHA_USER;\n\nCREATE USER testuser2 LOGIN;\nALTER USER testuser2 PASSWORD 'customconfpass';\n\nCREATE DATABASE PGHA_DATABASE;\nGRANT ALL PRIVILEGES ON DATABASE PGHA_DATABASE TO testuser2;\n\n--- PGHA_DATABASE Setup\n\n\\c PGHA_DATABASE\n\nCREATE EXTENSION IF NOT EXISTS pgaudit;\n--- add \nCREATE EXTENSION IF NOT EXISTS pg_stat_statements;\n\nCREATE SCHEMA IF NOT EXISTS PGHA_USER;\n\n/* The following has been customized for the custom-config example */\n\nSET SESSION AUTHORIZATION PGHA_USER;\n\nCREATE TABLE custom_config_table (\n\tKEY VARCHAR(30) PRIMARY KEY,\n\tVALUE VARCHAR(50) NOT NULL,\n\tUPDATEDT TIMESTAMP NOT NULL\n);\n\nINSERT INTO custom_config_table (KEY, VALUE, UPDATEDT) VALUES ('CPU', '256', now());\n\nGRANT ALL ON custom_config_table TO testuser2;\n"
+    },
+    "kind": "ConfigMap",
+    "metadata": {
+        "creationTimestamp": "2020-03-13T04:58:07Z",
+        "name": "pgo-custom-pg-config",
+        "namespace": "pgouser1",
+        "resourceVersion": "1601888",
+        "selfLink": "/api/v1/namespaces/pgouser1/configmaps/pgo-custom-pg-config",
+        "uid": "e982413c-550d-4caa-8965-02eb663bab8c"
+    }
+}
+```
+
+## 7. 集群自动failover
+
+```
+
+```
+
 # 遇到的问题
 ## 1. clone操作，新的集群只克隆了master节点，slave节点全都没克隆过来。
 
