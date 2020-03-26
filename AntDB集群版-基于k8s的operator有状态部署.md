@@ -2,9 +2,11 @@
 ***
 本文主要探讨AntDB集群版 基于k8s通过operator实现有状态部署的实施方案。
 通过本文实现下述功能：
-* AntDB 镜像制作
-* AntDB 应用部署
-* 验证过程中的问题分析处理
+* gtm_coord组件的   antdb.cluster.gc-ha 镜像制作
+* coordinator组件的 antdb.cluster.cn-ha 镜像制作
+* datanode组件的    antdb.cluster.db-ha 镜像制作
+* AntDB 集群应用部署
+* 遗留问题说明
 
 ***
 
@@ -16,7 +18,7 @@
 |docker 版本|18.09.8||
 |go 版本|1.13.7|https://dl.google.com/go/go1.13.7.linux-amd64.tar.gz|
 |expenv 版本|1.2.0|https://github.com/blang/expenv，expenv已在pgo客户端版本集成，但不用单独安装，直接安装pgo即可|
-|AntDB 版本|5.0devel a8a0374|单机版|
+|AntDB 版本|5.0devel a8a0374|集群版/分布式版|
 |pgaudit 版本|1.3.0|https://github.com/pgaudit/pgaudit/archive/1.3.0.zip|
 |容器内os 版本|centos7||
 
