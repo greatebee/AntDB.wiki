@@ -694,7 +694,7 @@ namespace="pgouser1"
 3. 创建AntDB集群，并初始化pgxc_node信息
 sh create_antdb.sh
 
-支持，AntDB集群部署完毕。整个过程不超过5分钟。
+至此，AntDB集群部署完毕。整个过程不超过5分钟。
 ```
 
 # 访问AntDB服务
