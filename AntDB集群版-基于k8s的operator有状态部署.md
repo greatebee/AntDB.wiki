@@ -516,6 +516,7 @@ sed -i 's/pgoadmin:examplepassword/someuser:somepassword/g' ~/.pgouser
 
 **待完善的地方：**
 
+* PV删除后，PV对应的主机上的文件并未删除。后续继续使用该PV创建pod，patroni不会调用initdb，而是直接pg_ctl start启动。
 * pod 重启后，ip会发生变更，无法自动更新pgxc_node信息
 * gtm_coord 的pod重启后，ip发生变更，无法自动更新cn/db节点的agtm_host 的配置信息
 
@@ -669,6 +670,7 @@ create_create_coordinator_all
 sh ./init_pgxc_node.sh
 ```
 # 创建 AntDB集群应用的步骤总结
+简单3个步骤即可完成一个AntDB集群的部署，整个过程不超过5分钟。
 ```
 1. 初始化operator的环境
 sh init_pgo.sh
@@ -694,7 +696,7 @@ namespace="pgouser1"
 3. 创建AntDB集群，并初始化pgxc_node信息
 sh create_antdb.sh
 
-至此，AntDB集群部署完毕。整个过程不超过5分钟。
+至此，AntDB集群部署完毕。
 ```
 
 # 访问AntDB服务
