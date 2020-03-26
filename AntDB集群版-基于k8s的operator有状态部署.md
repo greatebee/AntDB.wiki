@@ -590,41 +590,6 @@ get_gtm_coord_host_ip()
         echo "cluster ${cluster_name_gc} is running,but ip is not up,keep waiting."
         rst=1
       fi
-[root@centos76-1 dockerfile_antdb.cluster-ha]# sh create_antdb.sh^C
-[root@centos76-1 dockerfile_antdb.cluster-ha]# cat create_antdb.sh
-#!/bin/bash
-
-source ./antdb_info.txt
-ip_gtmcoord_pod=""
-#由于pgo create cluster gc，启动pod需要一定时间，在创建pod后，立即查询该pod的ip会失败，因此设定一个默认30s的超时时间
-timeout_if_gtm_coord_is_running=30
-
-create_gtm_coord()
-{
-  cluster_name_gc="gc"
-  pgo create cluster ${cluster_name_gc}  --ccp-image=${image_name[0]} --ccp-image-tag=${image_version[0]} --namespace=${namespace}
-}
-
-get_gtm_coord_host_ip()
-{
-  cluster_name_gc="gc"
-  rst=
-  for ((k=1; k<=${timeout_if_gtm_coord_is_running}; k++))
-  do
-    name_gtmcoord_pod=$(pgo test ${cluster_name_gc} -n ${namespace} -o json|grep "${cluster_name_gc}-"|awk -F'"' '{print $4}')
-    if [ "x${name_gtmcoord_pod}" == "x" ];then
-      echo "cluster ${cluster_name_gc} is not running or not created!!!"
-      rst=1
-    else
-      ip_gtmcoord_pod=$(kubectl exec -it ${name_gtmcoord_pod} -n pgouser1 -- hostname -i)
-      if [ "x${ip_gtmcoord_pod}" != "x" ];then
-        echo "cluster ${cluster_name_gc} is running,ip is :"${ip_gtmcoord_pod}
-        rst=0
-        return $rst
-      else
-        echo "cluster ${cluster_name_gc} is running,but ip is not up,keep waiting."
-        rst=1
-      fi
     fi
     sleep 1
   done
