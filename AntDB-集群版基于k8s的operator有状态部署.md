@@ -58,22 +58,22 @@ and more.
 ### 1.4.1 全新部署一套AntDB集群环境
 |操作步骤|操作涉及k8s的节点情况|操作情况说明|操作实现方式|
 |:-----|:-------|:-------|:-------|
-|调整物理机系统参数|master/slave 节点|一次性工作|手工，建议使用ansible实现批量调整|
-|部署k8s环境|master/slave 节点|一次性工作|手工，建议使用kubeadm实现快速部署|
-|调整k8s的网络交互模式为ipvs|master 主节点|一次性工作|手工，vim编辑|
-|创建工作目录|master/slave 节点|一次性工作|手工，建议使用ansible实现批量调整|
-|配置服务端的全局环境变量|master 主节点|一次性工作|手工，vim编辑|
-|版本上传/解压|master 主节点|一次性工作|手工，建议使用lrzsz/sftp/ftp|
-|配置go运行环境|master 主节点|一次性工作|手工，版本解压即可|
-|配置pgo客户端|master 主节点|一次性工作|手工，版本解压即可|
-|调整服务端的全局配置文件|master 主节点|一次性工作|手工，vim编辑|
-|调整PV相关的配置|master 主节点|一次性工作|手工，vim编辑|
-|发布相关镜像|master/slave 节点|一次性工作|crunchydata官方镜像使用shell批量拉取，AntDB相关镜像通过docker load加载|
-|初始化operator环境|master 主节点|已通过shell封装，脚本名init_pgo.sh|直接执行shell|
-|设置AntDB集群版的部署规模/镜像名称/镜像版本号|master 主节点||手工，vim编辑|
-|定制化postgresql.conf相关配置|master 主节点||手工，vim编辑|
-|发布AntDB集群版应用至operator环境|master 主节点|已通过shell封装, 脚本名create_antdb.sh|直接执行shell|
-|验证AntDB集群版是否满足预期|无要求||手工，建议使用psql命令验证|
+|1. 调整物理机系统参数|master/slave 节点|一次性工作|手工，建议使用ansible实现批量调整|
+|2. 部署k8s环境|master/slave 节点|一次性工作|手工，建议使用kubeadm实现快速部署|
+|3. 调整k8s的网络交互模式为ipvs|master 主节点|一次性工作|手工，vim编辑|
+|4. 创建工作目录|master/slave 节点|一次性工作|手工，建议使用ansible实现批量调整|
+|5. 配置服务端的全局环境变量|master 主节点|一次性工作|手工，vim编辑|
+|6. 版本上传/解压|master 主节点|一次性工作|手工，建议使用lrzsz/sftp/ftp|
+|7. 配置go运行环境|master 主节点|一次性工作|手工，版本解压即可|
+|8. 配置pgo客户端|master 主节点|一次性工作|手工，版本解压即可|
+|9. 调整服务端的全局配置文件|master 主节点|一次性工作|手工，vim编辑|
+|10. 调整PV相关的配置|master 主节点|一次性工作|手工，vim编辑|
+|11. 发布相关镜像|master/slave 节点|一次性工作|crunchydata官方镜像使用shell批量拉取，AntDB相关镜像通过docker load加载|
+|12. 初始化operator环境|master 主节点|已通过shell封装，脚本名init_pgo.sh|直接执行shell|
+|13. 设置AntDB集群版的部署规模/镜像名称/镜像版本号|master 主节点||手工，vim编辑|
+|14. 定制化postgresql.conf相关配置|master 主节点||手工，vim编辑|
+|15. 发布AntDB集群版应用至operator环境|master 主节点|已通过shell封装, 脚本名create_antdb.sh|直接执行shell|
+|16. 验证AntDB集群版是否满足预期|无要求||手工，建议使用psql命令验证|
 
 ### 1.4.2 若希望调整AntDB集群的部署规模，比如增加coordinator节点数量(限测试阶段)
 |操作步骤|操作涉及k8s的节点情况|操作情况说明|操作实现方式|
