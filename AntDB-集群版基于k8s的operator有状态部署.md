@@ -78,20 +78,20 @@ and more.
 ### 1.4.2 若希望调整AntDB集群的部署规模，比如增加coordinator节点数量(限测试阶段)
 |操作步骤|操作涉及k8s的节点情况|操作情况说明|操作实现方式|
 |:-----|:-------|:-------|:-------|
-|调整AntDB集群版的部署规模|master 主节点||手工，vim编辑|
-|初始化operator环境|master 主节点|已通过shell封装，脚本名init_pgo.sh|直接执行shell|
-|清理PV上的数据|master/slave 节点||手工，建议先备份再删除，测试阶段可直接rm删除|
-|发布AntDB集群版应用至operator环境|master 主节点|已通过shell封装, 脚本名create_antdb.sh|直接执行shell|
-|验证AntDB集群版是否满足预期|无要求||手工，建议使用psql命令验证|
+|1. 调整AntDB集群版的部署规模|master 主节点||手工，vim编辑|
+|2. 初始化operator环境|master 主节点|已通过shell封装，脚本名init_pgo.sh|直接执行shell|
+|3. 清理PV上的数据|master/slave 节点||手工，建议先备份再删除，测试阶段可直接rm删除|
+|4. 发布AntDB集群版应用至operator环境|master 主节点|已通过shell封装, 脚本名create_antdb.sh|直接执行shell|
+|5. 验证AntDB集群版是否满足预期|无要求||手工，建议使用psql命令验证|
 
 ### 1.4.3 若希望调整AntDB集群的部署规模，比如增加coordinator节点数量(生产阶段)
 |操作步骤|操作涉及k8s的节点情况|操作情况说明|操作实现方式|
 |:-----|:-------|:-------|:-------|
-|调整AntDB集群版的部署规模|master 主节点||手工，vim编辑|
-|使用clone命令克隆一个新的coordinator节点|master 主节点|调用pgo clone命令|直接调用命令|
-|等待新的coordinator节点处于READY状态|master 主节点|调用kubectl get pod命令|直接调用命令|
-|更新pgxc_node信息表|master 主节点|已通过shell封装, 脚本名init_pgxc.sh|直接执行shell|
-|验证AntDB集群版是否满足预期|无要求||手工，建议使用psql命令验证|
+|1. 调整AntDB集群版的部署规模|master 主节点||手工，vim编辑|
+|2. 使用clone命令克隆一个新的coordinator节点|master 主节点|调用pgo clone命令|直接调用命令|
+|3. 等待新的coordinator节点处于READY状态|master 主节点|调用kubectl get pod命令|直接调用命令|
+|4. 更新pgxc_node信息表|master 主节点|已通过shell封装, 脚本名init_pgxc.sh|直接执行shell|
+|5. 验证AntDB集群版是否满足预期|无要求||手工，建议使用psql命令验证|
 
 ## 1.5 镜像说明
 |镜像名称|镜像来源|镜像功能说明|备注|
