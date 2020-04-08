@@ -1,6 +1,6 @@
-# AntDB 基于k8s的operator有状态部署
+# AntDB 单机版基于k8s的operator有状态部署
 ***
-本文主要探讨AntDB基于k8s通过operator实现有状态部署的实施方案。
+本文主要探讨AntDB 单机版基于k8s通过operator实现有状态部署的实施方案。
 通过本文实现下述功能：
 * AntDB 镜像制作
 * AntDB 应用部署
